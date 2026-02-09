@@ -1,0 +1,5 @@
+[tools]
+node = "22.22.0"
+
+[tools.pnpm]
+version = "10.29.2"
