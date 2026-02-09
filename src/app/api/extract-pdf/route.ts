@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { extractBiomarkersFromPdf } from "@/lib/claude-extractor";
+import { extractBiomarkersFromPdf } from "@/lib/openai-extractor";
 import { mapBiomarkerName } from "@/lib/biomarker-mapper";
+import { canManageMember } from "@/lib/member-access";
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -27,7 +28,6 @@ export async function POST(request: NextRequest) {
     .from("documents")
     .select("*")
     .eq("id", documentId)
-    .eq("user_id", user.id)
     .single();
 
   if (docError || !document) {
@@ -35,6 +35,11 @@ export async function POST(request: NextRequest) {
       { error: "Document not found" },
       { status: 404 }
     );
+  }
+
+  const canManage = await canManageMember(supabase, user.id, document.user_id);
+  if (!canManage) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   // Update status to processing
@@ -57,7 +62,7 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(await fileData.arrayBuffer());
     const base64 = buffer.toString("base64");
 
-    // Extract biomarkers using Claude
+    // Extract biomarkers using OpenAI structured outputs
     const extraction = await extractBiomarkersFromPdf(base64);
 
     // Map extracted names to slugs
@@ -71,11 +76,12 @@ export async function POST(request: NextRequest) {
       .from("document_extractions")
       .insert({
         document_id: documentId,
-        user_id: user.id,
-        raw_response: extraction as unknown as Record<string, unknown>,
+        user_id: document.user_id,
+        raw_response: extraction.rawEvidence,
         extracted_biomarkers: mappedResults,
-        model_used: "claude-sonnet-4-5-20250929",
-        status: "pending",
+        model_used: process.env.OPENAI_EXTRACTION_MODEL ?? "gpt-5-mini",
+        confidence_score: extraction.confidence,
+        status: extraction.requiresReview ? "partial" : "pending",
       })
       .select()
       .single();
@@ -90,9 +96,25 @@ export async function POST(request: NextRequest) {
       .update({ processing_status: "completed" })
       .eq("id", documentId);
 
+    await supabase.from("ingestion_jobs").insert({
+      user_id: document.user_id,
+      document_id: documentId,
+      job_type: "document_extract",
+      status: "completed",
+      payload: { documentId },
+      result: {
+        extractionId: extractionRecord.id,
+        requiresReview: extraction.requiresReview,
+        confidence: extraction.confidence,
+      },
+      completed_at: new Date().toISOString(),
+    });
+
     return NextResponse.json({
       extraction: extractionRecord,
       results: mappedResults,
+      requiresReview: extraction.requiresReview,
+      confidence: extraction.confidence,
     });
   } catch (error) {
     // Update document status to failed

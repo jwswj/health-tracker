@@ -7,7 +7,7 @@ import { getLatestReadings } from "@/lib/queries";
 import { classifyBiomarker } from "@/lib/classification";
 import { calculateRetestInfo, getUrgencyLabel, getUrgencyColor } from "@/lib/retest-schedule";
 import Link from "next/link";
-import { Upload, FileText, Activity, ArrowRight } from "lucide-react";
+import { Upload, Activity, ArrowRight } from "lucide-react";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -43,8 +43,7 @@ export default async function DashboardPage() {
     }
     readingsByCategory[r.category].push(r);
 
-    // Check retest schedule (use biomarker_types retest_interval_days default of 365 for now)
-    const retest = calculateRetestInfo(r.recorded_at, 365);
+    const retest = calculateRetestInfo(r.recorded_at, r.retest_interval_days);
     if (retest.urgency === "overdue" || retest.urgency === "due-soon") {
       alerts.push({
         name: r.biomarker_name,
@@ -82,13 +81,7 @@ export default async function DashboardPage() {
                 <Button asChild>
                   <Link href="/upload">
                     <Upload className="mr-2 size-4" />
-                    Upload Lab Report
-                  </Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link href="/upload">
-                    <FileText className="mr-2 size-4" />
-                    Import Apple Health
+                    Upload Health Records
                   </Link>
                 </Button>
               </div>

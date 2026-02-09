@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { ParentSize } from "@visx/responsive";
 import { scaleTime, scaleLinear } from "@visx/scale";
-import { LinePath, AreaClosed } from "@visx/shape";
+import { LinePath } from "@visx/shape";
 import { AxisBottom, AxisLeft } from "@visx/axis";
 import { GridRows } from "@visx/grid";
 import { Group } from "@visx/group";

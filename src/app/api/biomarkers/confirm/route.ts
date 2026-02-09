@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { canManageMember } from "@/lib/member-access";
 
 type ConfirmPayload = {
   extractionId: string;
@@ -36,7 +37,6 @@ export async function POST(request: NextRequest) {
     .from("document_extractions")
     .select("*, documents(id)")
     .eq("id", extractionId)
-    .eq("user_id", user.id)
     .single();
 
   if (extError || !extraction) {
@@ -44,6 +44,11 @@ export async function POST(request: NextRequest) {
       { error: "Extraction not found" },
       { status: 404 }
     );
+  }
+
+  const canManage = await canManageMember(supabase, user.id, extraction.user_id);
+  if (!canManage) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   // Look up biomarker type IDs by slug
@@ -66,7 +71,7 @@ export async function POST(request: NextRequest) {
   const readings = biomarkers
     .filter((b) => slugToId.has(b.slug))
     .map((b) => ({
-      user_id: user.id,
+      user_id: extraction.user_id,
       biomarker_type_id: slugToId.get(b.slug)!,
       value: b.value,
       unit: b.unit,

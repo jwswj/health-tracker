@@ -24,8 +24,6 @@ export async function POST(request: NextRequest) {
     fileType = "pdf";
   } else if (file.name.endsWith(".dcm") || file.type === "application/dicom") {
     fileType = "dicom";
-  } else if (file.name.endsWith(".zip") || file.name.endsWith(".xml")) {
-    fileType = "apple_health";
   } else if (file.type.startsWith("image/")) {
     fileType = "image";
   } else {

@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Upload, FileText, Image, Loader2 } from "lucide-react";
+import { Upload, FileText, ImageIcon, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { AppleHealthUpload } from "@/components/apple-health-upload";
 
 export default function UploadPage() {
   const [uploading, setUploading] = useState(false);
@@ -32,7 +31,7 @@ export default function UploadPage() {
         const formData = new FormData();
         formData.append("file", file);
 
-        const uploadRes = await fetch("/api/documents/upload", {
+        const uploadRes = await fetch("/api/uploads", {
           method: "POST",
           body: formData,
         });
@@ -42,8 +41,12 @@ export default function UploadPage() {
           throw new Error(err.error || "Upload failed");
         }
 
-        const { document } = await uploadRes.json();
+        const { document, uploadId } = await uploadRes.json();
         toast.success("File uploaded successfully");
+
+        await fetch(`/api/uploads/${uploadId}/complete`, {
+          method: "POST",
+        });
 
         // If PDF, trigger extraction
         if (document.file_type === "pdf") {
@@ -99,7 +102,7 @@ export default function UploadPage() {
         const formData = new FormData();
         formData.append("file", file);
 
-        const uploadRes = await fetch("/api/documents/upload", {
+        const uploadRes = await fetch("/api/uploads", {
           method: "POST",
           body: formData,
         });
@@ -109,7 +112,10 @@ export default function UploadPage() {
           throw new Error(err.error || "Upload failed");
         }
 
-        const { document } = await uploadRes.json();
+        const { document, uploadId } = await uploadRes.json();
+        await fetch(`/api/uploads/${uploadId}/complete`, {
+          method: "POST",
+        });
         toast.success("DICOM file uploaded successfully");
         router.push(`/documents/${document.id}`);
       } catch (error) {
@@ -142,7 +148,7 @@ export default function UploadPage() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Upload</h1>
         <p className="text-muted-foreground">
-          Upload lab reports, DICOM files, or Apple Health exports
+          Upload lab reports and DICOM files
         </p>
       </div>
 
@@ -150,7 +156,6 @@ export default function UploadPage() {
         <TabsList>
           <TabsTrigger value="pdf">Lab Reports (PDF)</TabsTrigger>
           <TabsTrigger value="dicom">Medical Imaging</TabsTrigger>
-          <TabsTrigger value="apple-health">Apple Health</TabsTrigger>
         </TabsList>
 
         <TabsContent value="pdf" className="mt-4">
@@ -249,7 +254,7 @@ export default function UploadPage() {
                   </>
                 ) : (
                   <>
-                    <Image className="mb-4 size-12 text-muted-foreground" />
+                    <ImageIcon className="mb-4 size-12 text-muted-foreground" />
                     <p className="mb-2 text-sm font-medium">
                       Drag & drop a DICOM file here, or click to browse
                     </p>
@@ -277,9 +282,6 @@ export default function UploadPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="apple-health" className="mt-4">
-          <AppleHealthUpload />
-        </TabsContent>
       </Tabs>
     </div>
   );

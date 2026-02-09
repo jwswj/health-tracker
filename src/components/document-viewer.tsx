@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Image from "next/image";
 
 const DicomViewer = dynamic(
   () => import("@/components/dicom-viewer").then((m) => m.DicomViewer),
@@ -38,11 +39,13 @@ export function DocumentViewer({
   }
 
   if (fileType === "image") {
-    // eslint-disable-next-line @next/next/no-img-element
     return (
-      <img
+      <Image
         src={signedUrl}
         alt={fileName}
+        width={1600}
+        height={1200}
+        unoptimized
         className="max-h-[700px] rounded-lg border object-contain"
       />
     );

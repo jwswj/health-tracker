@@ -10,13 +10,12 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import Link from "next/link";
-import { FileText, Image, Activity, File } from "lucide-react";
+import { FileText, Image, File } from "lucide-react";
 import type { Document } from "@/lib/types";
 
 const fileTypeIcons: Record<string, typeof FileText> = {
   pdf: FileText,
   dicom: Image,
-  apple_health: Activity,
   image: Image,
   other: File,
 };

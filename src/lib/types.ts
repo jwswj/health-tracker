@@ -41,7 +41,7 @@ export type BiomarkerReading = {
   value: number;
   unit: string;
   recorded_at: string;
-  source: "pdf_extraction" | "manual" | "apple_health" | "fhir" | null;
+  source: "pdf_extraction" | "manual" | "fhir" | null;
   document_id: string | null;
   notes: string | null;
   created_at: string;
@@ -51,7 +51,7 @@ export type Document = {
   id: string;
   user_id: string;
   file_name: string;
-  file_type: "pdf" | "dicom" | "apple_health" | "image" | "other";
+  file_type: "pdf" | "dicom" | "image" | "other";
   storage_path: string;
   file_size_bytes: number | null;
   processing_status: "pending" | "processing" | "completed" | "failed";
@@ -97,28 +97,52 @@ export type LatestReading = {
   conventional_high: number | null;
   optimal_low: number | null;
   optimal_high: number | null;
+  retest_interval_days: number;
 };
 
-export type AppleHealthImport = {
+export type Household = {
   id: string;
+  name: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type HouseholdMember = {
+  household_id: string;
   user_id: string;
-  document_id: string | null;
-  records_imported: number;
-  date_range_start: string | null;
-  date_range_end: string | null;
-  import_status: "pending" | "processing" | "completed" | "failed";
-  error_message: string | null;
+  role: "admin" | "member";
+  invited_by: string | null;
   created_at: string;
 };
 
-export type AppleHealthMetric = {
+export type SourceConnection = {
   id: string;
   user_id: string;
-  import_id: string;
-  metric_type: string;
-  value: number;
-  unit: string;
-  source_name: string | null;
-  recorded_at: string;
+  provider: "human_api" | "particle";
+  external_account_id: string | null;
+  status: "active" | "paused" | "error" | "revoked";
+  cursor: string | null;
+  metadata: Record<string, unknown>;
+  last_synced_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type IngestionJob = {
+  id: string;
+  user_id: string;
+  document_id: string | null;
+  job_type: "document_extract" | "document_normalize" | "dicom_metadata" | "connector_sync";
+  status: "queued" | "processing" | "completed" | "failed";
+  priority: number;
+  attempts: number;
+  max_attempts: number;
+  payload: Record<string, unknown>;
+  result: Record<string, unknown> | null;
+  error_message: string | null;
+  available_at: string;
+  started_at: string | null;
+  completed_at: string | null;
   created_at: string;
 };
