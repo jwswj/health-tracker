@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { AppleHealthUpload } from "@/components/apple-health-upload";
 
 export default function UploadPage() {
   const [uploading, setUploading] = useState(false);
@@ -191,20 +192,7 @@ export default function UploadPage() {
         </TabsContent>
 
         <TabsContent value="apple-health" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Import Apple Health Data</CardTitle>
-              <CardDescription>
-                Export your data from the Apple Health app and upload the ZIP file
-                here.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Apple Health import coming in Phase 5.
-              </p>
-            </CardContent>
-          </Card>
+          <AppleHealthUpload />
         </TabsContent>
       </Tabs>
     </div>
