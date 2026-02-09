@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Upload, FileText, Loader2 } from "lucide-react";
+import { Upload, FileText, Image, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -19,6 +19,8 @@ export default function UploadPage() {
   const [uploading, setUploading] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [dicomUploading, setDicomUploading] = useState(false);
+  const [dicomDragOver, setDicomDragOver] = useState(false);
   const router = useRouter();
 
   const handleUpload = useCallback(
@@ -88,6 +90,49 @@ export default function UploadPage() {
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (file) handleUpload(file);
+  }
+
+  const handleDicomUpload = useCallback(
+    async (file: File) => {
+      setDicomUploading(true);
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+
+        const uploadRes = await fetch("/api/documents/upload", {
+          method: "POST",
+          body: formData,
+        });
+
+        if (!uploadRes.ok) {
+          const err = await uploadRes.json();
+          throw new Error(err.error || "Upload failed");
+        }
+
+        const { document } = await uploadRes.json();
+        toast.success("DICOM file uploaded successfully");
+        router.push(`/documents/${document.id}`);
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Something went wrong"
+        );
+      } finally {
+        setDicomUploading(false);
+      }
+    },
+    [router]
+  );
+
+  function handleDicomDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDicomDragOver(false);
+    const file = e.dataTransfer.files[0];
+    if (file) handleDicomUpload(file);
+  }
+
+  function handleDicomFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) handleDicomUpload(file);
   }
 
   const isProcessing = uploading || extracting;
@@ -179,14 +224,55 @@ export default function UploadPage() {
             <CardHeader>
               <CardTitle>Upload Medical Imaging</CardTitle>
               <CardDescription>
-                Upload DICOM files from MRI, CT, or X-ray CDs for viewing in the
-                browser.
+                Upload DICOM files from MRI, CT, or X-ray scans for viewing in
+                the browser. Supports standard .dcm files.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-muted-foreground">
-                DICOM upload coming in Phase 6.
-              </p>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDicomDragOver(true);
+                }}
+                onDragLeave={() => setDicomDragOver(false)}
+                onDrop={handleDicomDrop}
+                className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-12 transition-colors ${
+                  dicomDragOver
+                    ? "border-primary bg-primary/5"
+                    : "border-muted-foreground/25"
+                } ${dicomUploading ? "pointer-events-none opacity-60" : ""}`}
+              >
+                {dicomUploading ? (
+                  <>
+                    <Loader2 className="mb-4 size-12 animate-spin text-muted-foreground" />
+                    <p className="text-sm font-medium">Uploading...</p>
+                  </>
+                ) : (
+                  <>
+                    <Image className="mb-4 size-12 text-muted-foreground" />
+                    <p className="mb-2 text-sm font-medium">
+                      Drag & drop a DICOM file here, or click to browse
+                    </p>
+                    <p className="mb-4 text-xs text-muted-foreground">
+                      .dcm files up to 50MB
+                    </p>
+                    <label>
+                      <Button variant="outline" asChild>
+                        <span>
+                          <Upload className="mr-2 size-4" />
+                          Choose File
+                        </span>
+                      </Button>
+                      <input
+                        type="file"
+                        accept=".dcm,.dicom"
+                        className="hidden"
+                        onChange={handleDicomFileSelect}
+                      />
+                    </label>
+                  </>
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>

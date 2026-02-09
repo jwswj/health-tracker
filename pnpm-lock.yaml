@@ -53,6 +53,9 @@ importers:
       date-fns:
         specifier: ^4.1.0
         version: 4.1.0
+      dwv:
+        specifier: ^0.36.0
+        version: 0.36.0
       jszip:
         specifier: ^3.10.1
         version: 3.10.1
@@ -2589,6 +2592,10 @@ packages:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
     engines: {node: '>= 0.4'}
 
+  dwv@0.36.0:
+    resolution: {integrity: sha512-s2UXKIpCmDjYtyorot5EvBBrpLdS4S0ZD992XJ4r6sETR4oYPfNK5LKk4VSe66yopj+yGxoyuRCJPly7BnFoXQ==}
+    engines: {node: '>= 14.0.0'}
+
   electron-to-chromium@1.5.286:
     resolution: {integrity: sha512-9tfDXhJ4RKFNerfjdCcZfufu49vg620741MNs26a9+bhLThdB+plgMeou98CAaHu/WATj2iHOOHTp1hWtABj2A==}
 
@@ -3150,6 +3157,9 @@ packages:
   keyv@4.5.4:
     resolution: {integrity: sha512-oxVHkHR/EJf2CNXnWxRLW6mg7JyCCUcG0DtEGmL2ctUo1PNTin1PUil+r/+4r5MpVgC/fn1kjsx7mjSujKqIpw==}
 
+  konva@10.2.0:
+    resolution: {integrity: sha512-JBoz0Xjbf49UPxCZegZ4WseqOzJ+C4AUDOtJ9eBve5RS5Fcq/u8TdBD5fDl/uPFInpC3a9uycm0sRyZpF4hheg==}
+
   language-subtag-registry@0.3.23:
     resolution: {integrity: sha512-0K65Lea881pHotoGEa5gDlMxt3pctLi2RplBb7Ezh4rRdLEOtgi7n4EwK9lamnUCkKBqaeKRVebTq6BAxSkpXQ==}
 
@@ -3270,6 +3280,9 @@ packages:
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
+
+  magic-wand-tool@1.1.7:
+    resolution: {integrity: sha512-S4rHzCs/bAp7nhQGKeg+McWuqrdyZKpnu8Ahd8AU7NzuLTm/Hh8tkpv1tW91Kmm59foIrXzip1d+P9NDoyxrZA==}
 
   math-expression-evaluator@1.4.0:
     resolution: {integrity: sha512-4vRUvPyxdO8cWULGTh9dZWL2tZK6LDBvj+OGHBER7poH9Qdt7kXEoj20wiz4lQUbUXQZFjPbe5mVDo9nutizCw==}
@@ -6512,6 +6525,12 @@ snapshots:
       es-errors: 1.3.0
       gopd: 1.2.0
 
+  dwv@0.36.0:
+    dependencies:
+      jszip: 3.10.1
+      konva: 10.2.0
+      magic-wand-tool: 1.1.7
+
   electron-to-chromium@1.5.286: {}
 
   emoji-regex@9.2.2: {}
@@ -7259,6 +7278,8 @@ snapshots:
     dependencies:
       json-buffer: 3.0.1
 
+  konva@10.2.0: {}
+
   language-subtag-registry@0.3.23: {}
 
   language-tags@1.0.9:
@@ -7350,6 +7371,8 @@ snapshots:
   magic-string@0.30.21:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.5.5
+
+  magic-wand-tool@1.1.7: {}
 
   math-expression-evaluator@1.4.0: {}
 
