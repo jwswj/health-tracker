@@ -8,7 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest",
-    "test:run": "vitest run"
+    "test:run": "vitest run",
+    "supabase:start": "pnpm dlx supabase start",
+    "supabase:stop": "pnpm dlx supabase stop",
+    "supabase:status": "pnpm dlx supabase status",
+    "supabase:doctor": "node scripts/supabase-doctor.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

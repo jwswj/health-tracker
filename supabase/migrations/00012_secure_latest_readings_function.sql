@@ -1,5 +1,7 @@
 -- Make latest readings function household-aware and return retest cadence.
 
+drop function if exists public.get_latest_readings_by_user(uuid);
+
 create or replace function public.get_latest_readings_by_user(p_user_id uuid)
 returns table (
   reading_id uuid,

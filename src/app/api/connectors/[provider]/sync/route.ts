@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getConnectorAdapter } from "@/lib/connectors";
 import { canManageMember } from "@/lib/member-access";
-import { mapBiomarkerName } from "@/lib/biomarker-mapper";
 
 export async function POST(
   request: NextRequest,
@@ -95,7 +94,7 @@ export async function POST(
     const mapped = result.observations
       .map((observation) => ({
         ...observation,
-        mappedSlug: observation.biomarkerSlug || mapBiomarkerName(observation.biomarkerSlug),
+        mappedSlug: observation.biomarkerSlug || null,
       }))
       .filter((observation) => observation.mappedSlug);
 

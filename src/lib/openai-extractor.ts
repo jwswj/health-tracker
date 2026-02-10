@@ -114,7 +114,7 @@ export async function extractBiomarkersFromPdf(pdfBase64: string): Promise<Extra
     throw new Error("OPENAI_API_KEY is not configured");
   }
 
-  const model = process.env.OPENAI_EXTRACTION_MODEL ?? "gpt-5-mini";
+  const model = process.env.OPENAI_EXTRACTION_MODEL ?? "gpt-4.1-mini";
 
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",

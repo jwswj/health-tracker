@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mise exec:*)",
+      "Bash(PGPASSWORD='czx7xez!kqn0afu!ZHK' mise exec -- npx supabase db push --db-url \"postgresql://postgres:czx7xez%21kqn0afu%21ZHK@db.ygyegqtcxaxzuvcjoumd.supabase.co:5432/postgres\" --include-all)",
+      "WebFetch(domain:ygyegqtcxaxzuvcjoumd.supabase.co)",
+      "Bash(PGPASSWORD='czx7xez!kqn0afu!ZHK' psql:*)"
+    ]
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "supabase"
+  ]
+}
