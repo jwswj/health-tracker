@@ -81,7 +81,6 @@ export async function POST() {
       member: {
         ageYears: calculateAge(profile?.date_of_birth),
         sex: profile?.sex ?? null,
-        genderIdentity: profile?.gender_identity ?? null,
         chronicConditions: profile?.chronic_conditions ?? null,
         allergies: profile?.allergies ?? null,
       },

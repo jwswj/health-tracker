@@ -63,7 +63,6 @@ export type BiomarkerAssessmentInput = {
   member: {
     ageYears: number | null;
     sex: string | null;
-    genderIdentity: string | null;
     previousSurgeries: string | null;
     currentMedications: string | null;
     chronicConditions: string | null;

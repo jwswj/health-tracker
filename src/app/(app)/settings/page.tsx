@@ -18,7 +18,6 @@ type ProfileForm = {
   fullName: string;
   dateOfBirth: string;
   sex: "" | "male" | "female" | "other";
-  genderIdentity: string;
 };
 
 type EditableMedication = {
@@ -74,7 +73,6 @@ export default function SettingsPage() {
     fullName: "",
     dateOfBirth: "",
     sex: "",
-    genderIdentity: "",
   });
 
   useEffect(() => {
@@ -91,7 +89,7 @@ export default function SettingsPage() {
 
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("full_name, date_of_birth, sex, gender_identity")
+        .select("full_name, date_of_birth, sex")
         .eq("id", user.id)
         .single();
 
@@ -100,7 +98,6 @@ export default function SettingsPage() {
           fullName: profile.full_name ?? "",
           dateOfBirth: profile.date_of_birth ?? "",
           sex: profile.sex ?? "",
-          genderIdentity: profile.gender_identity ?? "",
         });
       }
 
@@ -134,7 +131,6 @@ export default function SettingsPage() {
       full_name: form.fullName.trim() || null,
       date_of_birth: form.dateOfBirth || null,
       sex: form.sex || null,
-      gender_identity: form.genderIdentity.trim() || null,
     };
 
     const { error } = await supabase
@@ -314,17 +310,6 @@ export default function SettingsPage() {
               <option value="female">Female</option>
               <option value="other">Other</option>
             </select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="genderIdentity">Gender Identity</Label>
-            <Input
-              id="genderIdentity"
-              placeholder="Optional"
-              value={form.genderIdentity}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, genderIdentity: event.target.value }))
-              }
-            />
           </div>
           <div className="md:col-span-2">
             <Button onClick={saveBasicProfile} disabled={savingProfile}>

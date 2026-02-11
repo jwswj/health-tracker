@@ -162,7 +162,6 @@ export async function GET(
       member: {
         ageYears: calculateAge(profile?.date_of_birth),
         sex: profile?.sex ?? null,
-        genderIdentity: profile?.gender_identity ?? null,
         previousSurgeries: profile?.previous_surgeries ?? null,
         currentMedications: profile?.current_medications ?? null,
         chronicConditions: profile?.chronic_conditions ?? null,

@@ -50,7 +50,6 @@ export type HealthSummaryInput = {
   member: {
     ageYears: number | null;
     sex: string | null;
-    genderIdentity: string | null;
     chronicConditions: string | null;
     allergies: string | null;
   };

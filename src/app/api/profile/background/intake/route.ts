@@ -10,7 +10,6 @@ type IntakePayload = {
   fullName?: string | null;
   dateOfBirth?: string | null;
   sex?: "male" | "female" | "other" | null;
-  genderIdentity?: string | null;
   previewOnly?: boolean;
   autoSaveIfConfident?: boolean;
   forceSave?: boolean;
@@ -349,7 +348,6 @@ export async function POST(request: NextRequest) {
         fullName: payload.fullName?.trim() || null,
         dateOfBirth: normalizeDateOfBirth(payload.dateOfBirth, parsed.dateOfBirth),
         sex: payload.sex ?? parsed.sex,
-        genderIdentity: payload.genderIdentity ?? parsed.genderIdentity,
         summary: parsed.summary,
         chronicConditions: chronicConditionsText,
         allergies: allergiesText,
@@ -392,7 +390,6 @@ export async function POST(request: NextRequest) {
       full_name: suggested.profile.fullName,
       date_of_birth: suggested.profile.dateOfBirth,
       sex: suggested.profile.sex,
-      gender_identity: suggested.profile.genderIdentity,
       background_free_text: backgroundText,
       background_ai_summary: suggested.profile.summary,
       background_last_parsed_at: new Date().toISOString(),
