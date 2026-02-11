@@ -32,9 +32,9 @@ export function UserMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem asChild>
-          <Link href="/settings">
+          <Link href="/details">
             <Settings className="mr-2 size-4" />
-            Settings
+            Details
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

@@ -6,7 +6,6 @@ const backgroundSchema = {
   required: [
     "summary",
     "sex",
-    "genderIdentity",
     "dateOfBirth",
     "surgeries",
     "medications",
@@ -17,7 +16,6 @@ const backgroundSchema = {
   properties: {
     summary: { type: "string" },
     sex: { type: ["string", "null"], enum: ["male", "female", "other", null] },
-    genderIdentity: { type: ["string", "null"] },
     dateOfBirth: { type: ["string", "null"] },
     surgeries: {
       type: "array",
@@ -113,7 +111,6 @@ const backgroundSchema = {
 export type BackgroundIntakeResult = {
   summary: string;
   sex: "male" | "female" | "other" | null;
-  genderIdentity: string | null;
   dateOfBirth: string | null;
   surgeries: Array<{
     procedure: string;

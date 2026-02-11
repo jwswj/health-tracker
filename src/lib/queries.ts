@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   BiomarkerType,
   BiomarkerReading,
+  BiomarkerAssessmentCache,
   Document,
   HealthSummary,
   LatestReading,
@@ -195,6 +196,24 @@ export async function getHealthSummaries(
 
   if (error) throw error;
   return (data ?? []) as HealthSummary[];
+}
+
+export async function getBiomarkerAssessmentForReading(
+  supabase: SupabaseClient,
+  userId: string,
+  biomarkerTypeId: string,
+  latestReadingId: string
+): Promise<BiomarkerAssessmentCache | null> {
+  const { data, error } = await supabase
+    .from("biomarker_assessments")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("biomarker_type_id", biomarkerTypeId)
+    .eq("latest_reading_id", latestReadingId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data as BiomarkerAssessmentCache | null;
 }
 
 /** Returns a map of document_id → earliest biomarker recorded_at date (YYYY-MM-DD). */

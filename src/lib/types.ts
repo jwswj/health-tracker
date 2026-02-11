@@ -6,7 +6,6 @@ export type Profile = {
   background_free_text: string | null;
   background_ai_summary: string | null;
   background_last_parsed_at: string | null;
-  gender_identity: string | null;
   previous_surgeries: string | null;
   current_medications: string | null;
   chronic_conditions: string | null;
@@ -236,6 +235,30 @@ export type HealthSummary = {
   user_id: string;
   input_fingerprint: string;
   summary_content: HealthSummaryContent;
+  model_used: string | null;
+  generated_at: string;
+  created_at: string;
+};
+
+export type BiomarkerAssessmentContent = {
+  summary: string;
+  usefulness: string;
+  rangePosition: string;
+  trendAssessment: string;
+  longevityFocus: string;
+  actions: string[];
+  followUpQuestions: string[];
+  confidence: number;
+  generatedAt: string;
+  model: string;
+};
+
+export type BiomarkerAssessmentCache = {
+  id: string;
+  user_id: string;
+  biomarker_type_id: string;
+  latest_reading_id: string;
+  assessment_content: BiomarkerAssessmentContent;
   model_used: string | null;
   generated_at: string;
   created_at: string;

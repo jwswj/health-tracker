@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   getBiomarkerBySlug,
+  getBiomarkerAssessmentForReading,
   getReadingsForBiomarker,
   getReferenceRanges,
   getUserProfile,
 } from "@/lib/queries";
 import { classifyBiomarker } from "@/lib/classification";
 import { generateBiomarkerAssessment } from "@/lib/openai-assessment";
+import type { BiomarkerAssessmentContent } from "@/lib/types";
 
 function calculateAge(dateOfBirth: string | null | undefined) {
   if (!dateOfBirth) return null;
@@ -50,6 +52,18 @@ function computeTrend(latestValue: number, previousValue: number | null) {
     delta,
     deltaPercent,
   };
+}
+
+function isUndefinedTableError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return false;
+  }
+
+  const code = (error as { code?: string }).code;
+  return (
+    code === "42P01" || // postgres undefined_table
+    code === "PGRST205" // postgrest relation not found
+  );
 }
 
 export async function GET(
@@ -150,58 +164,98 @@ export async function GET(
   const trend = computeTrend(latestReading.value, previousReading?.value ?? null);
 
   try {
-    const assessment = await generateBiomarkerAssessment({
-      biomarker: {
-        name: biomarker.name,
-        slug: biomarker.slug,
-        category: biomarker.category,
-        defaultUnit: biomarker.default_unit,
-        description: biomarker.description,
-        retestIntervalDays: biomarker.retest_interval_days,
-      },
-      member: {
-        ageYears: calculateAge(profile?.date_of_birth),
-        sex: profile?.sex ?? null,
-        previousSurgeries: profile?.previous_surgeries ?? null,
-        currentMedications: profile?.current_medications ?? null,
-        chronicConditions: profile?.chronic_conditions ?? null,
-        allergies: profile?.allergies ?? null,
-        surgeries,
-        medications,
-      },
-      latest: {
-        value: latestReading.value,
-        unit: latestReading.unit,
-        recordedAt: latestReading.recorded_at,
-        status: statusFor(latestReading.value),
-      },
-      previous: previousReading
-        ? {
-            value: previousReading.value,
-            unit: previousReading.unit,
-            recordedAt: previousReading.recorded_at,
-            status: statusFor(previousReading.value),
-          }
-        : null,
-      trend,
-      ranges: range
-        ? {
-            conventionalLow: range.conventional_low,
-            conventionalHigh: range.conventional_high,
-            optimalLow: range.optimal_low,
-            optimalHigh: range.optimal_high,
-          }
-        : null,
-      history: readings.slice(-12).map((reading) => ({
-        recordedAt: reading.recorded_at,
-        value: reading.value,
-        unit: reading.unit,
-        status: statusFor(reading.value),
-      })),
-    });
+    let assessment: BiomarkerAssessmentContent | null = null;
+    let cached = false;
+
+    try {
+      const existing = await getBiomarkerAssessmentForReading(
+        supabase,
+        user.id,
+        biomarker.id,
+        latestReading.id
+      );
+      if (existing) {
+        assessment = existing.assessment_content as BiomarkerAssessmentContent;
+        cached = true;
+      }
+    } catch (cacheReadError) {
+      if (!isUndefinedTableError(cacheReadError)) {
+        throw cacheReadError;
+      }
+    }
+
+    if (!assessment) {
+      assessment = await generateBiomarkerAssessment({
+        biomarker: {
+          name: biomarker.name,
+          slug: biomarker.slug,
+          category: biomarker.category,
+          defaultUnit: biomarker.default_unit,
+          description: biomarker.description,
+          retestIntervalDays: biomarker.retest_interval_days,
+        },
+        member: {
+          ageYears: calculateAge(profile?.date_of_birth),
+          sex: profile?.sex ?? null,
+          previousSurgeries: profile?.previous_surgeries ?? null,
+          currentMedications: profile?.current_medications ?? null,
+          chronicConditions: profile?.chronic_conditions ?? null,
+          allergies: profile?.allergies ?? null,
+          surgeries,
+          medications,
+        },
+        latest: {
+          value: latestReading.value,
+          unit: latestReading.unit,
+          recordedAt: latestReading.recorded_at,
+          status: statusFor(latestReading.value),
+        },
+        previous: previousReading
+          ? {
+              value: previousReading.value,
+              unit: previousReading.unit,
+              recordedAt: previousReading.recorded_at,
+              status: statusFor(previousReading.value),
+            }
+          : null,
+        trend,
+        ranges: range
+          ? {
+              conventionalLow: range.conventional_low,
+              conventionalHigh: range.conventional_high,
+              optimalLow: range.optimal_low,
+              optimalHigh: range.optimal_high,
+            }
+          : null,
+        history: readings.slice(-12).map((reading) => ({
+          recordedAt: reading.recorded_at,
+          value: reading.value,
+          unit: reading.unit,
+          status: statusFor(reading.value),
+        })),
+      });
+
+      const { error: cacheWriteError } = await supabase
+        .from("biomarker_assessments")
+        .upsert(
+          {
+            user_id: user.id,
+            biomarker_type_id: biomarker.id,
+            latest_reading_id: latestReading.id,
+            assessment_content: assessment,
+            model_used: assessment.model,
+          },
+          { onConflict: "user_id,biomarker_type_id,latest_reading_id" }
+        );
+
+      if (cacheWriteError && !isUndefinedTableError(cacheWriteError)) {
+        console.error("Failed to cache biomarker assessment:", cacheWriteError);
+      }
+    }
 
     return NextResponse.json({
       assessment,
+      cached,
       context: {
         latestValue: latestReading.value,
         latestUnit: latestReading.unit,

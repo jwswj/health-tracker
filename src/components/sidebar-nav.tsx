@@ -30,7 +30,7 @@ const navItems = [
   { href: "/timeline", label: "Timeline", icon: Clock },
   { href: "/upload", label: "Upload", icon: Upload },
   { href: "/documents", label: "Documents", icon: FileText },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/details", label: "Details", icon: Settings },
 ];
 
 export function SidebarNav() {
