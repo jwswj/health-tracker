@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { Check, X, ArrowLeft, Loader2 } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Check, ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -30,8 +30,9 @@ type ExtractedBiomarker = {
   name: string;
   value: number;
   unit: string;
-  reference_range_text?: string;
-  date?: string;
+  reference_range_text?: string | null;
+  referenceRangeText?: string | null;
+  date?: string | null;
   matched_slug?: string | null;
 };
 
@@ -46,6 +47,24 @@ type ExtractionData = {
   status: string;
 };
 
+type BiomarkerTypeOption = {
+  slug: string;
+  name: string;
+};
+
+function normalizeSlug(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-");
+}
+
+function suggestSlug(testName: string) {
+  return normalizeSlug(testName);
+}
+
 export default function ReviewPage({
   params,
 }: {
@@ -56,10 +75,18 @@ export default function ReviewPage({
   const [selectedBiomarkers, setSelectedBiomarkers] = useState<Set<number>>(
     new Set()
   );
+  const [slugByIndex, setSlugByIndex] = useState<Record<number, string>>({});
+  const [knownTypes, setKnownTypes] = useState<BiomarkerTypeOption[]>([]);
   const [reportDate, setReportDate] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const remainingParam = searchParams.get("remaining") ?? "";
+  const remainingIds = remainingParam
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
 
   useEffect(() => {
     async function loadExtraction() {
@@ -78,22 +105,43 @@ export default function ReviewPage({
 
       setExtraction(data as unknown as ExtractionData);
 
-      // Pre-select all biomarkers that have a matched slug
+      const extracted = data.extracted_biomarkers as unknown as ExtractedBiomarker[];
       const initialSelected = new Set<number>();
-      (data.extracted_biomarkers as unknown as ExtractedBiomarker[]).forEach(
-        (b, i) => {
-          if (b.matched_slug) initialSelected.add(i);
+      const initialSlugs: Record<number, string> = {};
+
+      extracted.forEach((biomarker, index) => {
+        const slug = normalizeSlug(
+          biomarker.matched_slug ?? suggestSlug(biomarker.name)
+        );
+        if (!slug) {
+          return;
         }
-      );
+
+        initialSlugs[index] = slug;
+        initialSelected.add(index);
+      });
+
+      setSlugByIndex(initialSlugs);
       setSelectedBiomarkers(initialSelected);
 
-      // Use report date from extraction
+      const { data: biomarkerTypes } = await supabase
+        .from("biomarker_types")
+        .select("slug, name")
+        .order("slug", { ascending: true });
+
+      setKnownTypes((biomarkerTypes ?? []) as BiomarkerTypeOption[]);
+
       if (data.raw_response && typeof data.raw_response === "object") {
         const rawResponse = data.raw_response as Record<string, unknown>;
-        if (rawResponse.report_date) {
-          setReportDate(rawResponse.report_date as string);
+        const parsedReportDate =
+          (typeof rawResponse.reportDate === "string" && rawResponse.reportDate) ||
+          (typeof rawResponse.report_date === "string" && rawResponse.report_date);
+
+        if (parsedReportDate) {
+          setReportDate(parsedReportDate);
         }
       }
+
       setLoading(false);
     }
 
@@ -112,22 +160,39 @@ export default function ReviewPage({
     });
   }
 
+  function setSlug(index: number, value: string) {
+    setSlugByIndex((prev) => ({
+      ...prev,
+      [index]: value,
+    }));
+  }
+
   async function handleConfirm() {
     if (!extraction) return;
     setConfirming(true);
 
-    const biomarkers = extraction.extracted_biomarkers
-      .filter((_, i) => selectedBiomarkers.has(i))
-      .filter((b) => b.matched_slug)
-      .map((b) => ({
-        slug: b.matched_slug!,
-        value: b.value,
-        unit: b.unit,
-        recorded_at: b.date || reportDate || new Date().toISOString(),
+    const pending = extraction.extracted_biomarkers
+      .map((biomarker, index) => ({ biomarker, index }))
+      .filter(({ index }) => selectedBiomarkers.has(index))
+      .map(({ biomarker, index }) => ({
+        slug: normalizeSlug(slugByIndex[index] ?? biomarker.matched_slug ?? ""),
+        test_name: biomarker.name,
+        value: biomarker.value,
+        unit: biomarker.unit,
+        recorded_at: biomarker.date || reportDate || new Date().toISOString(),
       }));
 
+    const missingSlug = pending.filter((biomarker) => !biomarker.slug);
+    if (missingSlug.length > 0) {
+      toast.error("Add a slug for all selected tests before saving");
+      setConfirming(false);
+      return;
+    }
+
+    const biomarkers = pending.filter((biomarker) => biomarker.slug.length > 0);
+
     if (biomarkers.length === 0) {
-      toast.error("No matched biomarkers selected");
+      toast.error("No biomarkers selected");
       setConfirming(false);
       return;
     }
@@ -148,8 +213,26 @@ export default function ReviewPage({
       }
 
       const result = await res.json();
-      toast.success(`Saved ${result.saved} biomarker readings`);
-      router.push("/biomarkers");
+      const createdTypes = Number(result.createdTypes ?? 0);
+      if (createdTypes > 0) {
+        toast.success(
+          `Saved ${result.saved} readings and created ${createdTypes} biomarker type${createdTypes === 1 ? "" : "s"}`
+        );
+      } else {
+        toast.success(`Saved ${result.saved} biomarker readings`);
+      }
+
+      if (remainingIds.length > 0) {
+        const [nextId, ...rest] = remainingIds;
+        const nextRemaining = rest.join(",");
+        router.push(
+          nextRemaining.length > 0
+            ? `/upload/review/${nextId}?remaining=${encodeURIComponent(nextRemaining)}`
+            : `/upload/review/${nextId}`
+        );
+      } else {
+        router.push("/biomarkers");
+      }
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Failed to save"
@@ -170,8 +253,11 @@ export default function ReviewPage({
   if (!extraction) return null;
 
   const biomarkers = extraction.extracted_biomarkers;
-  const matchedCount = biomarkers.filter((b) => b.matched_slug).length;
-  const unmatchedCount = biomarkers.length - matchedCount;
+  const autoMatchedCount = biomarkers.filter((b) => b.matched_slug).length;
+  const customSlugCount = biomarkers.filter((b, i) => {
+    const current = normalizeSlug(slugByIndex[i] ?? "");
+    return current.length > 0 && !b.matched_slug;
+  }).length;
 
   return (
     <div className="space-y-8">
@@ -190,6 +276,11 @@ export default function ReviewPage({
           Review the biomarkers extracted from your lab report. Select the ones
           to save.
         </p>
+        {remainingIds.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {remainingIds.length + 1} reports in queue.
+          </p>
+        )}
       </div>
 
       {/* Summary */}
@@ -204,9 +295,9 @@ export default function ReviewPage({
             {extraction.raw_response.report_date}
           </Badge>
         )}
-        <Badge variant="secondary">{matchedCount} matched</Badge>
-        {unmatchedCount > 0 && (
-          <Badge variant="destructive">{unmatchedCount} unmatched</Badge>
+        <Badge variant="secondary">{autoMatchedCount} auto-matched</Badge>
+        {customSlugCount > 0 && (
+          <Badge variant="outline">{customSlugCount} custom slugs</Badge>
         )}
       </div>
 
@@ -241,56 +332,70 @@ export default function ReviewPage({
                 <TableHead>Value</TableHead>
                 <TableHead>Unit</TableHead>
                 <TableHead>Reference Range</TableHead>
-                <TableHead>Matched To</TableHead>
+                <TableHead>Slug</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {biomarkers.map((b, i) => (
-                <TableRow
-                  key={i}
-                  className={
-                    !b.matched_slug
-                      ? "bg-destructive/5"
-                      : selectedBiomarkers.has(i)
-                        ? ""
-                        : "opacity-50"
-                  }
-                >
+              {biomarkers.map((biomarker, index) => {
+                const resolvedSlug = normalizeSlug(
+                  slugByIndex[index] ?? biomarker.matched_slug ?? ""
+                );
+                const selected = selectedBiomarkers.has(index);
+                const hasSlug = resolvedSlug.length > 0;
+
+                return (
+                  <TableRow
+                    key={index}
+                    className={
+                      !hasSlug
+                        ? "bg-destructive/5"
+                        : selected
+                          ? ""
+                          : "opacity-50"
+                    }
+                  >
                   <TableCell>
-                    {b.matched_slug ? (
-                      <button
-                        onClick={() => toggleBiomarker(i)}
-                        className="flex size-5 items-center justify-center rounded border"
-                      >
-                        {selectedBiomarkers.has(i) && (
-                          <Check className="size-3" />
-                        )}
-                      </button>
-                    ) : (
-                      <X className="size-4 text-muted-foreground" />
-                    )}
+                    <button
+                      onClick={() => toggleBiomarker(index)}
+                      className="flex size-5 items-center justify-center rounded border"
+                    >
+                      {selected && (
+                        <Check className="size-3" />
+                      )}
+                    </button>
                   </TableCell>
-                  <TableCell className="font-medium">{b.name}</TableCell>
-                  <TableCell className="font-mono">{b.value}</TableCell>
-                  <TableCell>{b.unit}</TableCell>
+                  <TableCell className="font-medium">{biomarker.name}</TableCell>
+                  <TableCell className="font-mono">{biomarker.value}</TableCell>
+                  <TableCell>{biomarker.unit}</TableCell>
                   <TableCell className="text-muted-foreground">
-                    {b.reference_range_text ?? "—"}
+                    {biomarker.reference_range_text ?? biomarker.referenceRangeText ?? "—"}
                   </TableCell>
                   <TableCell>
-                    {b.matched_slug ? (
-                      <Badge variant="outline" className="font-mono text-xs">
-                        {b.matched_slug}
-                      </Badge>
-                    ) : (
-                      <span className="text-xs text-destructive">
-                        Not recognized
-                      </span>
-                    )}
+                    <div className="space-y-1">
+                      <Input
+                        value={slugByIndex[index] ?? ""}
+                        onChange={(event) => setSlug(index, event.target.value)}
+                        placeholder={suggestSlug(biomarker.name)}
+                        list="biomarker-slugs"
+                        className="font-mono text-xs"
+                      />
+                      <div className="text-xs text-muted-foreground">
+                        {biomarker.matched_slug ? "Auto-matched" : "Will create if new"}
+                      </div>
+                    </div>
                   </TableCell>
-                </TableRow>
-              ))}
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
+          <datalist id="biomarker-slugs">
+            {knownTypes.map((type) => (
+              <option key={type.slug} value={type.slug}>
+                {type.name}
+              </option>
+            ))}
+          </datalist>
         </CardContent>
       </Card>
 

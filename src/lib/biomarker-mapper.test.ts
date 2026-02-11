@@ -48,6 +48,12 @@ describe("mapBiomarkerName", () => {
     expect(mapBiomarkerName("  ALT  ")).toBe("alt");
   });
 
+  it("handles punctuation and common variants", () => {
+    expect(mapBiomarkerName("Creatinine.")).toBe("creatinine");
+    expect(mapBiomarkerName("Anion Gap")).toBe("anion-gap");
+    expect(mapBiomarkerName("Trop T (sensitive)")).toBe("troponin-t-sensitive");
+  });
+
   it("returns null for unknown names", () => {
     expect(mapBiomarkerName("unknown biomarker")).toBeNull();
     expect(mapBiomarkerName("")).toBeNull();

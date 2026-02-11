@@ -156,6 +156,7 @@ const aliasMap: Record<string, string> = {
   "mean cell haemoglobin": "mch",
   mchc: "mchc",
   "haemoglobin conc. (mchc)": "mchc",
+  "haemoglobin conc (mchc)": "mchc",
   "mean corpuscular haemoglobin concentration": "mchc",
   rdw: "rdw",
   "red cell distribution width (rdw)": "rdw",
@@ -179,6 +180,7 @@ const aliasMap: Record<string, string> = {
   chloride: "chloride",
   "serum chloride": "chloride",
   cl: "chloride",
+  "anion gap": "anion-gap",
 
   // Hormonal
   testosterone: "testosterone",
@@ -211,10 +213,23 @@ const aliasMap: Record<string, string> = {
   folate: "folate",
   "serum folate": "folate",
   "folic acid": "folate",
+
+  // Cardiac
+  "trop t (sensitive)": "troponin-t-sensitive",
+  "troponin t (sensitive)": "troponin-t-sensitive",
+  "troponin t": "troponin-t-sensitive",
 };
 
+function normalizeAlias(value: string) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[.,;:]/g, "")
+    .replace(/\s+/g, " ");
+}
+
 export function mapBiomarkerName(name: string): string | null {
-  const normalized = name.toLowerCase().trim();
+  const normalized = normalizeAlias(name);
   return aliasMap[normalized] ?? null;
 }
 

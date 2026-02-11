@@ -18,66 +18,114 @@ export default function UploadPage() {
   const [uploading, setUploading] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [currentFileName, setCurrentFileName] = useState<string | null>(null);
+  const [batchCounts, setBatchCounts] = useState<{ current: number; total: number } | null>(null);
   const [dicomUploading, setDicomUploading] = useState(false);
   const [dicomDragOver, setDicomDragOver] = useState(false);
   const router = useRouter();
 
   const handleUpload = useCallback(
-    async (file: File) => {
+    async (files: File[]) => {
+      if (files.length === 0) return;
+
       setUploading(true);
+      const extractionIds: string[] = [];
+      const failures: string[] = [];
 
       try {
-        // Upload file
-        const formData = new FormData();
-        formData.append("file", file);
+        for (let index = 0; index < files.length; index += 1) {
+          const file = files[index];
+          setBatchCounts({ current: index + 1, total: files.length });
+          setCurrentFileName(file.name);
+          setUploading(true);
+          setExtracting(false);
 
-        const uploadRes = await fetch("/api/uploads", {
-          method: "POST",
-          body: formData,
-        });
+          try {
+            const formData = new FormData();
+            formData.append("file", file);
 
-        if (!uploadRes.ok) {
-          const err = await uploadRes.json();
-          throw new Error(err.error || "Upload failed");
-        }
+            const uploadRes = await fetch("/api/uploads", {
+              method: "POST",
+              body: formData,
+            });
 
-        const { document, uploadId } = await uploadRes.json();
-        toast.success("File uploaded successfully");
+            if (!uploadRes.ok) {
+              const err = await uploadRes.json();
+              throw new Error(err.error || "Upload failed");
+            }
 
-        await fetch(`/api/uploads/${uploadId}/complete`, {
-          method: "POST",
-        });
+            const { document, uploadId } = await uploadRes.json();
 
-        // If PDF, trigger extraction
-        if (document.file_type === "pdf") {
-          setUploading(false);
-          setExtracting(true);
+            await fetch(`/api/uploads/${uploadId}/complete`, {
+              method: "POST",
+            });
 
-          const extractRes = await fetch("/api/extract-pdf", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ documentId: document.id }),
-          });
+            if (document.file_type === "pdf") {
+              setUploading(false);
+              setExtracting(true);
 
-          if (!extractRes.ok) {
-            const err = await extractRes.json();
-            throw new Error(err.error || "Extraction failed");
+              const extractRes = await fetch("/api/extract-pdf", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ documentId: document.id }),
+              });
+
+              if (!extractRes.ok) {
+                const err = await extractRes.json();
+                throw new Error(err.error || "Extraction failed");
+              }
+
+              const { extraction } = await extractRes.json();
+              extractionIds.push(extraction.id);
+            }
+          } catch (error) {
+            failures.push(
+              `${file.name}: ${error instanceof Error ? error.message : "Failed"}`
+            );
           }
-
-          const { extraction } = await extractRes.json();
-          toast.success("Biomarkers extracted! Review the results.");
-          router.push(`/upload/review/${extraction.id}`);
-        } else {
-          toast.info("File uploaded. Processing not yet available for this file type.");
-          router.push("/documents");
         }
+
+        if (files.length === 1 && extractionIds.length === 1 && failures.length === 0) {
+          toast.success("Biomarkers extracted! Review the results.");
+          router.push(`/upload/review/${extractionIds[0]}`);
+          return;
+        }
+
+        if (extractionIds.length > 0) {
+          const [first, ...rest] = extractionIds;
+          const remaining = rest.join(",");
+          toast.success(
+            `Processed ${files.length} file${files.length === 1 ? "" : "s"}.`
+          );
+          router.push(
+            remaining.length > 0
+              ? `/upload/review/${first}?remaining=${encodeURIComponent(remaining)}`
+              : `/upload/review/${first}`
+          );
+          return;
+        }
+
+        if (failures.length === 0) {
+          toast.success(`Uploaded ${files.length} file${files.length === 1 ? "" : "s"}`);
+        } else {
+          toast.error(
+            `Uploaded with ${failures.length} error${failures.length === 1 ? "" : "s"}`
+          );
+        }
+        router.push("/documents");
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : "Something went wrong"
         );
       } finally {
+        if (failures.length > 0) {
+          const firstError = failures[0];
+          toast.error(firstError);
+        }
         setUploading(false);
         setExtracting(false);
+        setBatchCounts(null);
+        setCurrentFileName(null);
       }
     },
     [router]
@@ -86,13 +134,18 @@ export default function UploadPage() {
   function handleDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file) handleUpload(file);
+    const files = Array.from(e.dataTransfer.files).filter(
+      (file) => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
+    );
+    if (files.length > 0) handleUpload(files);
   }
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) handleUpload(file);
+    const files = Array.from(e.target.files ?? []).filter(
+      (file) => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
+    );
+    if (files.length > 0) handleUpload(files);
+    e.target.value = "";
   }
 
   const handleDicomUpload = useCallback(
@@ -190,6 +243,12 @@ export default function UploadPage() {
                         ? "Uploading..."
                         : "Extracting biomarkers with AI..."}
                     </p>
+                    {batchCounts && (
+                      <p className="text-xs text-muted-foreground">
+                        File {batchCounts.current} of {batchCounts.total}
+                        {currentFileName ? ` - ${currentFileName}` : ""}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       This may take a moment
                     </p>
@@ -198,10 +257,10 @@ export default function UploadPage() {
                   <>
                     <FileText className="mb-4 size-12 text-muted-foreground" />
                     <p className="mb-2 text-sm font-medium">
-                      Drag & drop a PDF here, or click to browse
+                      Drag & drop one or more PDFs, or click to browse
                     </p>
                     <p className="mb-4 text-xs text-muted-foreground">
-                      PDF files up to 10MB
+                      PDF files up to 10MB each
                     </p>
                     <label>
                       <Button variant="outline" asChild>
@@ -213,6 +272,7 @@ export default function UploadPage() {
                       <input
                         type="file"
                         accept=".pdf"
+                        multiple
                         className="hidden"
                         onChange={handleFileSelect}
                       />

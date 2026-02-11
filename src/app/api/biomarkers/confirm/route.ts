@@ -1,16 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { canManageMember } from "@/lib/member-access";
+import { getSupabaseSecretKey, getSupabaseUrl } from "@/lib/supabase/env";
 
 type ConfirmPayload = {
   extractionId: string;
   biomarkers: {
     slug: string;
+    test_name?: string;
     value: number;
     unit: string;
     recorded_at: string;
   }[];
 };
+
+function normalizeSlug(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-");
+}
+
+function titleFromSlug(slug: string) {
+  return slug
+    .split("-")
+    .filter(Boolean)
+    .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
+    .join(" ");
+}
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -28,6 +48,20 @@ export async function POST(request: NextRequest) {
   if (!extractionId || !biomarkers?.length) {
     return NextResponse.json(
       { error: "extractionId and biomarkers are required" },
+      { status: 400 }
+    );
+  }
+
+  const normalizedBiomarkers = biomarkers
+    .map((biomarker) => ({
+      ...biomarker,
+      slug: normalizeSlug(biomarker.slug),
+    }))
+    .filter((biomarker) => biomarker.slug.length > 0);
+
+  if (normalizedBiomarkers.length === 0) {
+    return NextResponse.json(
+      { error: "No valid biomarkers to save" },
       { status: 400 }
     );
   }
@@ -52,7 +86,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Look up biomarker type IDs by slug
-  const slugs = biomarkers.map((b) => b.slug);
+  const slugs = Array.from(new Set(normalizedBiomarkers.map((b) => b.slug)));
   const { data: types, error: typesError } = await supabase
     .from("biomarker_types")
     .select("id, slug")
@@ -65,10 +99,68 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const slugToId = new Map(types?.map((t) => [t.slug, t.id]) ?? []);
+  let slugToId = new Map(types?.map((t) => [t.slug, t.id]) ?? []);
+  const missingSlugs = slugs.filter((slug) => !slugToId.has(slug));
+
+  if (missingSlugs.length > 0) {
+    const supabaseUrl = getSupabaseUrl();
+    const supabaseSecretKey = getSupabaseSecretKey();
+
+    if (!supabaseUrl || !supabaseSecretKey) {
+      return NextResponse.json(
+        { error: "Server auth is not configured for creating new biomarker types." },
+        { status: 500 }
+      );
+    }
+
+    const adminClient = createSupabaseAdminClient(supabaseUrl, supabaseSecretKey, {
+      auth: { persistSession: false },
+    });
+
+    const rows = missingSlugs.map((slug) => {
+      const sample = normalizedBiomarkers.find((biomarker) => biomarker.slug === slug);
+      const fallbackName = titleFromSlug(slug);
+      const name = sample?.test_name?.trim() || fallbackName;
+      const unit = sample?.unit?.trim() || "";
+
+      return {
+        name,
+        slug,
+        category: "custom",
+        default_unit: unit,
+        description: "User-added biomarker type from report review",
+        retest_interval_days: 180,
+      };
+    });
+
+    const { error: createTypesError } = await adminClient
+      .from("biomarker_types")
+      .upsert(rows, { onConflict: "slug" });
+
+    if (createTypesError) {
+      return NextResponse.json(
+        { error: `Failed to create biomarker types: ${createTypesError.message}` },
+        { status: 500 }
+      );
+    }
+
+    const { data: refreshedTypes, error: refreshTypesError } = await supabase
+      .from("biomarker_types")
+      .select("id, slug")
+      .in("slug", slugs);
+
+    if (refreshTypesError) {
+      return NextResponse.json(
+        { error: `Failed to refresh biomarker types: ${refreshTypesError.message}` },
+        { status: 500 }
+      );
+    }
+
+    slugToId = new Map(refreshedTypes?.map((t) => [t.slug, t.id]) ?? []);
+  }
 
   // Build reading inserts
-  const readings = biomarkers
+  const readings = normalizedBiomarkers
     .filter((b) => slugToId.has(b.slug))
     .map((b) => ({
       user_id: extraction.user_id,
@@ -107,6 +199,7 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     saved: readings.length,
-    skipped: biomarkers.length - readings.length,
+    skipped: normalizedBiomarkers.length - readings.length,
+    createdTypes: missingSlugs.length,
   });
 }
