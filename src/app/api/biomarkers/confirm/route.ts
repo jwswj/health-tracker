@@ -66,10 +66,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Get extraction record
+  // Get extraction record with linked document file_type
   const { data: extraction, error: extError } = await supabase
     .from("document_extractions")
-    .select("*, documents(id)")
+    .select("*, documents(id, file_type)")
     .eq("id", extractionId)
     .single();
 
@@ -159,6 +159,10 @@ export async function POST(request: NextRequest) {
     slugToId = new Map(refreshedTypes?.map((t) => [t.slug, t.id]) ?? []);
   }
 
+  // Determine source based on document file_type
+  const docFileType = (extraction.documents as { file_type?: string } | null)?.file_type;
+  const readingSource = docFileType === "text" ? "text_extraction" as const : "pdf_extraction" as const;
+
   // Build reading inserts
   const readings = normalizedBiomarkers
     .filter((b) => slugToId.has(b.slug))
@@ -168,7 +172,7 @@ export async function POST(request: NextRequest) {
       value: b.value,
       unit: b.unit,
       recorded_at: b.recorded_at,
-      source: "pdf_extraction" as const,
+      source: readingSource,
       document_id: extraction.document_id,
     }));
 

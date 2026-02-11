@@ -1,5 +1,10 @@
 import type { ExtractionResult } from "@/lib/contracts";
-import { PDF_EXTRACTION_PROMPT, PDF_EXTRACTION_SYSTEM } from "@/lib/prompt-templates";
+import {
+  PDF_EXTRACTION_PROMPT,
+  PDF_EXTRACTION_SYSTEM,
+  TEXT_EXTRACTION_PROMPT,
+  TEXT_EXTRACTION_SYSTEM,
+} from "@/lib/prompt-templates";
 
 const extractionSchema = {
   type: "object",
@@ -167,6 +172,56 @@ export async function extractBiomarkersFromPdf(pdfBase64: string): Promise<Extra
         format: {
           type: "json_schema",
           name: "pdf_extraction_result",
+          strict: true,
+          schema: extractionSchema,
+        },
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await getOpenAiErrorMessage(response));
+  }
+
+  const payload = (await response.json()) as Record<string, unknown>;
+  const content = parseResponsesText(payload);
+  const parsed = JSON.parse(content) as RawExtractionResult;
+  return normalizeExtraction(parsed);
+}
+
+export async function extractBiomarkersFromText(text: string): Promise<ExtractionResult> {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new Error("OPENAI_API_KEY is not configured");
+  }
+
+  const model = process.env.OPENAI_EXTRACTION_MODEL ?? "gpt-4.1-mini";
+
+  const response = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      input: [
+        {
+          role: "system",
+          content: [{ type: "input_text", text: TEXT_EXTRACTION_SYSTEM }],
+        },
+        {
+          role: "user",
+          content: [
+            { type: "input_text", text: TEXT_EXTRACTION_PROMPT },
+            { type: "input_text", text },
+          ],
+        },
+      ],
+      text: {
+        format: {
+          type: "json_schema",
+          name: "text_extraction_result",
           strict: true,
           schema: extractionSchema,
         },

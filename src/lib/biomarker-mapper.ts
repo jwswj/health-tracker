@@ -218,6 +218,13 @@ const aliasMap: Record<string, string> = {
   "trop t (sensitive)": "troponin-t-sensitive",
   "troponin t (sensitive)": "troponin-t-sensitive",
   "troponin t": "troponin-t-sensitive",
+  "hs-tnt": "troponin-t-sensitive",
+  "high sensitivity troponin t": "troponin-t-sensitive",
+
+  // Autoimmune
+  ana: "ana",
+  "antinuclear antibody": "ana",
+  "antinuclear antibodies": "ana",
 };
 
 function normalizeAlias(value: string) {
@@ -228,9 +235,37 @@ function normalizeAlias(value: string) {
     .replace(/\s+/g, " ");
 }
 
+/**
+ * Australian pathology labs commonly prefix test names with a single letter
+ * indicating specimen type: "S " (Serum), "P " (Plasma), "B " (Blood), "U " (Urine).
+ * We try expanding and stripping these prefixes to improve matching.
+ */
+const specimenPrefixes: Record<string, string> = {
+  "s ": "serum ",
+  "p ": "plasma ",
+  "b ": "blood ",
+  "u ": "urine ",
+};
+
 export function mapBiomarkerName(name: string): string | null {
   const normalized = normalizeAlias(name);
-  return aliasMap[normalized] ?? null;
+
+  // Direct match
+  if (aliasMap[normalized] !== undefined) return aliasMap[normalized];
+
+  // Try expanding or stripping specimen-type prefixes
+  for (const [prefix, expansion] of Object.entries(specimenPrefixes)) {
+    if (normalized.startsWith(prefix)) {
+      const rest = normalized.slice(prefix.length);
+      // "s bicarbonate" → "serum bicarbonate"
+      const expanded = expansion + rest;
+      if (aliasMap[expanded] !== undefined) return aliasMap[expanded];
+      // "s alt" → "alt"
+      if (aliasMap[rest] !== undefined) return aliasMap[rest];
+    }
+  }
+
+  return null;
 }
 
 export function getAllAliasesForSlug(slug: string): string[] {

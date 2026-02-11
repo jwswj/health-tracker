@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { getCategoryBySlug } from "@/lib/categories";
 import { createClient } from "@/lib/supabase/server";
-import { getLatestReadings } from "@/lib/queries";
+import { getLatestReadings, getAllReadingsForUser } from "@/lib/queries";
 import { classifyBiomarker } from "@/lib/classification";
 import { BiomarkerStatusBadge } from "@/components/biomarker-status-badge";
-import { RangeIndicatorBar } from "@/components/range-indicator-bar";
+import { BiomarkerSparkline } from "@/components/biomarker-sparkline";
 import { format } from "date-fns";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -27,13 +27,33 @@ export default async function CategoryPage({
   } = await supabase.auth.getUser();
 
   let readings: Awaited<ReturnType<typeof getLatestReadings>> = [];
+  let allReadings: Awaited<ReturnType<typeof getAllReadingsForUser>> = [];
   if (user) {
     try {
-      const all = await getLatestReadings(supabase, user.id);
+      const [all, allR] = await Promise.all([
+        getLatestReadings(supabase, user.id),
+        getAllReadingsForUser(supabase, user.id),
+      ]);
       readings = all.filter((r) => r.category === slug);
+      allReadings = allR;
     } catch {
       // Function may not exist yet
     }
+  }
+
+  // Group all readings by biomarker_type_id for sparklines
+  const readingsByBiomarker: Record<
+    string,
+    { value: number; recorded_at: string }[]
+  > = {};
+  for (const r of allReadings) {
+    if (!readingsByBiomarker[r.biomarker_type_id]) {
+      readingsByBiomarker[r.biomarker_type_id] = [];
+    }
+    readingsByBiomarker[r.biomarker_type_id].push({
+      value: r.value,
+      recorded_at: r.recorded_at,
+    });
   }
 
   return (
@@ -72,6 +92,8 @@ export default async function CategoryPage({
               optimal_low: r.optimal_low,
               optimal_high: r.optimal_high,
             });
+            const history =
+              readingsByBiomarker[r.biomarker_type_id] ?? [];
 
             return (
               <Link
@@ -79,26 +101,27 @@ export default async function CategoryPage({
                 href={`/biomarkers/${r.biomarker_slug}`}
                 className="flex items-center gap-4 rounded-lg border p-3 transition-colors hover:bg-accent"
               >
-                <div className="min-w-[180px]">
-                  <div className="text-sm font-medium">{r.biomarker_name}</div>
+                <div className="w-[140px] shrink-0">
+                  <div className="truncate text-sm font-medium">{r.biomarker_name}</div>
                   <div className="text-xs text-muted-foreground">
                     {format(new Date(r.recorded_at), "d MMM yyyy")}
                   </div>
                 </div>
-                <div className="min-w-[80px] text-right text-sm font-mono">
+                <div className="w-[90px] shrink-0 text-right text-sm font-mono">
                   {r.value} {r.unit}
                 </div>
-                <div className="flex-1">
-                  <RangeIndicatorBar
-                    value={r.value}
-                    unit={r.unit}
+                <div className="hidden sm:block">
+                  <BiomarkerSparkline
+                    readings={history}
                     conventionalLow={r.conventional_low}
                     conventionalHigh={r.conventional_high}
                     optimalLow={r.optimal_low}
                     optimalHigh={r.optimal_high}
                   />
                 </div>
-                <BiomarkerStatusBadge status={status} />
+                <div className="ml-auto">
+                  <BiomarkerStatusBadge status={status} />
+                </div>
               </Link>
             );
           })}

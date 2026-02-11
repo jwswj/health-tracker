@@ -14,7 +14,8 @@ INSERT INTO public.biomarker_types (name, slug, category, default_unit, loinc_co
 
 -- ADVANCED HEART
 INSERT INTO public.biomarker_types (name, slug, category, default_unit, loinc_code, description, retest_interval_days) VALUES
-('High-sensitivity CRP', 'hs-crp', 'advanced-heart', 'mg/L', '30522-7', 'High-sensitivity C-reactive protein for cardiac risk', 365);
+('High-sensitivity CRP', 'hs-crp', 'advanced-heart', 'mg/L', '30522-7', 'High-sensitivity C-reactive protein for cardiac risk', 365),
+('High-sensitivity Troponin T', 'troponin-t-sensitive', 'advanced-heart', 'ng/L', '67151-1', 'High-sensitivity cardiac troponin T', 365);
 
 -- METABOLIC HEALTH
 INSERT INTO public.biomarker_types (name, slug, category, default_unit, loinc_code, description, retest_interval_days) VALUES
@@ -80,7 +81,8 @@ INSERT INTO public.biomarker_types (name, slug, category, default_unit, loinc_co
 ('Sodium', 'sodium', 'electrolytes', 'mmol/L', '2951-2', 'Serum sodium', 365),
 ('Potassium', 'potassium', 'electrolytes', 'mmol/L', '2823-3', 'Serum potassium', 365),
 ('Bicarbonate', 'bicarbonate', 'electrolytes', 'mmol/L', '1963-8', 'Serum bicarbonate', 365),
-('Chloride', 'chloride', 'electrolytes', 'mmol/L', '2075-0', 'Serum chloride', 365);
+('Chloride', 'chloride', 'electrolytes', 'mmol/L', '2075-0', 'Serum chloride', 365),
+('Anion Gap', 'anion-gap', 'electrolytes', 'mmol/L', '33037-3', 'Calculated electrolyte gap', 365);
 
 -- HORMONAL
 INSERT INTO public.biomarker_types (name, slug, category, default_unit, loinc_code, description, retest_interval_days) VALUES
@@ -92,7 +94,8 @@ INSERT INTO public.biomarker_types (name, slug, category, default_unit, loinc_co
 -- INFLAMMATION
 INSERT INTO public.biomarker_types (name, slug, category, default_unit, loinc_code, description, retest_interval_days) VALUES
 ('CRP', 'crp', 'inflammation', 'mg/L', '1988-5', 'C-reactive protein', 180),
-('ESR', 'esr', 'inflammation', 'mm/hr', '4537-7', 'Erythrocyte sedimentation rate', 180);
+('ESR', 'esr', 'inflammation', 'mm/hr', '4537-7', 'Erythrocyte sedimentation rate', 180),
+('ANA', 'ana', 'inflammation', '', '8061-4', 'Antinuclear antibody screen', 365);
 
 -- VITAMINS
 INSERT INTO public.biomarker_types (name, slug, category, default_unit, loinc_code, description, retest_interval_days) VALUES
@@ -132,6 +135,9 @@ SELECT id, 'all', NULL, 5.0, NULL, 3.5, '', 'RCPA + Everlab' FROM public.biomark
 -- Advanced Heart
 INSERT INTO public.reference_ranges (biomarker_type_id, sex, conventional_low, conventional_high, optimal_low, optimal_high, unit, source)
 SELECT id, 'all', NULL, 5.0, NULL, 1.0, 'mg/L', 'RCPA + Everlab' FROM public.biomarker_types WHERE slug = 'hs-crp';
+
+INSERT INTO public.reference_ranges (biomarker_type_id, sex, conventional_low, conventional_high, optimal_low, optimal_high, unit, source)
+SELECT id, 'all', NULL, 14, NULL, 5, 'ng/L', 'RCPA' FROM public.biomarker_types WHERE slug = 'troponin-t-sensitive';
 
 -- Metabolic Health
 INSERT INTO public.reference_ranges (biomarker_type_id, sex, conventional_low, conventional_high, optimal_low, optimal_high, unit, source)
@@ -288,6 +294,9 @@ SELECT id, 'all', 22, 32, 23, 29, 'mmol/L', 'RCPA + Everlab' FROM public.biomark
 
 INSERT INTO public.reference_ranges (biomarker_type_id, sex, conventional_low, conventional_high, optimal_low, optimal_high, unit, source)
 SELECT id, 'all', 95, 110, 99, 107, 'mmol/L', 'RCPA + Everlab' FROM public.biomarker_types WHERE slug = 'chloride';
+
+INSERT INTO public.reference_ranges (biomarker_type_id, sex, conventional_low, conventional_high, optimal_low, optimal_high, unit, source)
+SELECT id, 'all', 8, 16, 10, 14, 'mmol/L', 'RCPA + Everlab' FROM public.biomarker_types WHERE slug = 'anion-gap';
 
 -- Hormonal
 INSERT INTO public.reference_ranges (biomarker_type_id, sex, conventional_low, conventional_high, optimal_low, optimal_high, unit, source)

@@ -38,6 +38,31 @@ describe("mapBiomarkerName", () => {
     expect(mapBiomarkerName("Serum potassium")).toBe("potassium");
   });
 
+  it('expands "S " prefix to "Serum " for Australian pathology labs', () => {
+    expect(mapBiomarkerName("S Bicarbonate")).toBe("bicarbonate");
+    expect(mapBiomarkerName("S Bilirubin")).toBe("bilirubin");
+    expect(mapBiomarkerName("S Alkaline Phosphatase")).toBe("alp");
+    expect(mapBiomarkerName("S Gamma-GT")).toBe("ggt");
+    expect(mapBiomarkerName("S Total Protein")).toBe("total-protein");
+    expect(mapBiomarkerName("S Sodium")).toBe("sodium");
+    expect(mapBiomarkerName("S Globulin")).toBe("globulin");
+    expect(mapBiomarkerName("S Albumin")).toBe("albumin");
+    expect(mapBiomarkerName("S Urea")).toBe("urea");
+    expect(mapBiomarkerName("S Creatinine")).toBe("creatinine");
+    expect(mapBiomarkerName("S Chloride")).toBe("chloride");
+    expect(mapBiomarkerName("S Potassium")).toBe("potassium");
+  });
+
+  it('strips "S " prefix and matches short aliases', () => {
+    expect(mapBiomarkerName("S ALT")).toBe("alt");
+    expect(mapBiomarkerName("S AST")).toBe("ast");
+  });
+
+  it("maps ANA", () => {
+    expect(mapBiomarkerName("ANA")).toBe("ana");
+    expect(mapBiomarkerName("Antinuclear antibody")).toBe("ana");
+  });
+
   it("is case-insensitive", () => {
     expect(mapBiomarkerName("HAEMOGLOBIN")).toBe("haemoglobin");
     expect(mapBiomarkerName("hba1c")).toBe("hba1c");

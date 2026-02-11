@@ -3,6 +3,14 @@ export type Profile = {
   full_name: string | null;
   date_of_birth: string | null;
   sex: "male" | "female" | "other" | null;
+  background_free_text: string | null;
+  background_ai_summary: string | null;
+  background_last_parsed_at: string | null;
+  gender_identity: string | null;
+  previous_surgeries: string | null;
+  current_medications: string | null;
+  chronic_conditions: string | null;
+  allergies: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -41,7 +49,7 @@ export type BiomarkerReading = {
   value: number;
   unit: string;
   recorded_at: string;
-  source: "pdf_extraction" | "manual" | "fhir" | null;
+  source: "pdf_extraction" | "text_extraction" | "manual" | "fhir" | null;
   document_id: string | null;
   notes: string | null;
   created_at: string;
@@ -51,8 +59,10 @@ export type Document = {
   id: string;
   user_id: string;
   file_name: string;
-  file_type: "pdf" | "dicom" | "image" | "other";
-  storage_path: string;
+  file_type: "pdf" | "dicom" | "image" | "other" | "text";
+  storage_path: string | null;
+  document_category: "lab_report" | "medical_report";
+  content: string | null;
   file_size_bytes: number | null;
   processing_status: "pending" | "processing" | "completed" | "failed";
   processing_error: string | null;
@@ -145,4 +155,112 @@ export type IngestionJob = {
   started_at: string | null;
   completed_at: string | null;
   created_at: string;
+};
+
+export type ProfileSurgery = {
+  id: string;
+  user_id: string;
+  procedure_name: string;
+  body_part: string | null;
+  actions_taken: string | null;
+  surgery_date: string;
+  surgeon_name: string | null;
+  facility_name: string | null;
+  notes: string | null;
+  source: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MedicationRecommendationSource = "clinician" | "self" | "unknown";
+
+export type ProfileMedication = {
+  id: string;
+  user_id: string;
+  medication_name: string;
+  dose: string | null;
+  frequency: string | null;
+  recommended_by: string | null;
+  recommendation_source: MedicationRecommendationSource;
+  recommendation_location: string | null;
+  start_date: string;
+  end_date: string | null;
+  is_current: boolean;
+  indication: string | null;
+  notes: string | null;
+  source: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TimelineEventType =
+  | "doctor_visit"
+  | "specialist_visit"
+  | "er_visit"
+  | "hospital_admission"
+  | "imaging"
+  | "procedure"
+  | "vaccination"
+  | "other";
+
+export type TimelineEvent = {
+  id: string;
+  user_id: string;
+  event_type: TimelineEventType;
+  title: string;
+  provider_name: string | null;
+  provider_specialty: string | null;
+  facility: string | null;
+  event_date: string;
+  end_date: string | null;
+  description: string | null;
+  outcome: string | null;
+  document_id: string | null;
+  source: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type HealthSummaryContent = {
+  overview: string;
+  keyFindings: string[];
+  areasOfConcern: string[];
+  positiveNotes: string[];
+  recommendations: string[];
+  confidence: number;
+};
+
+export type HealthSummary = {
+  id: string;
+  user_id: string;
+  input_fingerprint: string;
+  summary_content: HealthSummaryContent;
+  model_used: string | null;
+  generated_at: string;
+  created_at: string;
+};
+
+export type TimelineEntryKind =
+  | "timeline_event"
+  | "surgery"
+  | "medication_start"
+  | "medication_end"
+  | "lab_report"
+  | "medical_report"
+  | "health_summary";
+
+export type TimelineEntry = {
+  id: string;
+  date: string;
+  endDate: string | null;
+  source: TimelineEntryKind;
+  eventType: string;
+  title: string;
+  subtitle: string | null;
+  description: string | null;
+  outcome: string | null;
+  documentId: string | null;
+  sourceRecordId: string;
+  metadata: Record<string, unknown>;
 };

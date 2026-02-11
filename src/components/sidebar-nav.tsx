@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   TestTubes,
+  Clock,
   Upload,
   FileText,
   Settings,
@@ -26,6 +27,7 @@ import { useState } from "react";
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/biomarkers", label: "Biomarkers", icon: TestTubes },
+  { href: "/timeline", label: "Timeline", icon: Clock },
   { href: "/upload", label: "Upload", icon: Upload },
   { href: "/documents", label: "Documents", icon: FileText },
   { href: "/settings", label: "Settings", icon: Settings },

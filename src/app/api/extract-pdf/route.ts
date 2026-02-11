@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { extractBiomarkersFromPdf } from "@/lib/openai-extractor";
+import { extractBiomarkersFromPdf, extractBiomarkersFromText } from "@/lib/openai-extractor";
 import { mapBiomarkerName } from "@/lib/biomarker-mapper";
 import { canManageMember } from "@/lib/member-access";
 
@@ -49,21 +49,27 @@ export async function POST(request: NextRequest) {
     .eq("id", documentId);
 
   try {
-    // Download file from storage
-    const { data: fileData, error: downloadError } = await supabase.storage
-      .from("documents")
-      .download(document.storage_path);
+    let extraction;
 
-    if (downloadError || !fileData) {
-      throw new Error(`Download failed: ${downloadError?.message}`);
+    if (document.content) {
+      // Text-based document: extract directly from content
+      extraction = await extractBiomarkersFromText(document.content);
+    } else if (document.storage_path) {
+      // File-based document: download and extract from PDF
+      const { data: fileData, error: downloadError } = await supabase.storage
+        .from("documents")
+        .download(document.storage_path);
+
+      if (downloadError || !fileData) {
+        throw new Error(`Download failed: ${downloadError?.message}`);
+      }
+
+      const buffer = Buffer.from(await fileData.arrayBuffer());
+      const base64 = buffer.toString("base64");
+      extraction = await extractBiomarkersFromPdf(base64);
+    } else {
+      throw new Error("Document has neither content nor storage_path");
     }
-
-    // Convert to base64
-    const buffer = Buffer.from(await fileData.arrayBuffer());
-    const base64 = buffer.toString("base64");
-
-    // Extract biomarkers using OpenAI structured outputs
-    const extraction = await extractBiomarkersFromPdf(base64);
 
     // Map extracted names to slugs
     const mappedResults = extraction.results.map((r) => ({

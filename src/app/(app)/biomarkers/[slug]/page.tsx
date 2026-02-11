@@ -11,6 +11,7 @@ import { getCategoryBySlug } from "@/lib/categories";
 import { BiomarkerStatusBadge } from "@/components/biomarker-status-badge";
 import { RangeIndicatorBar } from "@/components/range-indicator-bar";
 import { TrendLineChart } from "@/components/trend-line-chart";
+import { BiomarkerAiAssessment } from "@/components/biomarker-ai-assessment";
 import {
   Card,
   CardContent,
@@ -195,6 +196,8 @@ export default async function BiomarkerDetailPage({
           </CardContent>
         </Card>
       )}
+
+      <BiomarkerAiAssessment slug={slug} />
 
       {/* Trend chart */}
       <Card>

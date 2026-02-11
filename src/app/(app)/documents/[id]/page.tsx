@@ -38,9 +38,12 @@ export default async function DocumentDetailPage({
   const doc = document as Document;
 
   // Get signed URL for viewing
-  const { data: urlData } = await supabase.storage
-    .from("documents")
-    .createSignedUrl(doc.storage_path, 3600); // 1 hour
+  const { data: urlData } =
+    doc.storage_path
+      ? await supabase.storage
+          .from("documents")
+          .createSignedUrl(doc.storage_path, 3600) // 1 hour
+      : { data: null };
 
   const signedUrl = urlData?.signedUrl;
 
@@ -60,6 +63,9 @@ export default async function DocumentDetailPage({
               {doc.file_name}
             </h1>
             <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+              <Badge variant="secondary">
+                {doc.document_category === "medical_report" ? "Medical Report" : "Lab Report"}
+              </Badge>
               <Badge variant="outline">{doc.file_type.toUpperCase()}</Badge>
               <span>{format(new Date(doc.created_at), "d MMM yyyy, h:mm a")}</span>
               {doc.file_size_bytes && (
@@ -73,10 +79,16 @@ export default async function DocumentDetailPage({
       {/* Document viewer */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium">Document Viewer</CardTitle>
+          <CardTitle className="text-sm font-medium">
+            {doc.content ? "Report Content" : "Document Viewer"}
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          {signedUrl ? (
+          {doc.content ? (
+            <div className="whitespace-pre-wrap rounded-md bg-muted/50 p-4 text-sm">
+              {doc.content}
+            </div>
+          ) : signedUrl ? (
             <DocumentViewer
               fileType={doc.file_type}
               fileName={doc.file_name}

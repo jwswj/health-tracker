@@ -10,14 +10,20 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import Link from "next/link";
-import { FileText, Image, File } from "lucide-react";
+import { FileText, Image, File, AlignLeft } from "lucide-react";
 import type { Document } from "@/lib/types";
 
 const fileTypeIcons: Record<string, typeof FileText> = {
   pdf: FileText,
+  text: AlignLeft,
   dicom: Image,
   image: Image,
   other: File,
+};
+
+const categoryLabels: Record<string, string> = {
+  lab_report: "Lab Report",
+  medical_report: "Medical Report",
 };
 
 const statusColors: Record<string, string> = {
@@ -68,6 +74,7 @@ export default async function DocumentsPage() {
           <TableHeader>
             <TableRow>
               <TableHead>File</TableHead>
+              <TableHead>Category</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Date</TableHead>
@@ -87,6 +94,11 @@ export default async function DocumentsPage() {
                       <Icon className="size-4 text-muted-foreground" />
                       {doc.file_name}
                     </Link>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="secondary" className="text-xs">
+                      {categoryLabels[doc.document_category] ?? doc.document_category}
+                    </Badge>
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className="text-xs">

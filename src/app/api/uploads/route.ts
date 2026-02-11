@@ -26,6 +26,7 @@ export async function POST(request: NextRequest) {
   const formData = await request.formData();
   const file = formData.get("file") as File | null;
   const memberId = String(formData.get("memberId") ?? user.id);
+  const category = String(formData.get("category") ?? "lab_report") as "lab_report" | "medical_report";
 
   if (!file) {
     return NextResponse.json({ error: "No file provided" }, { status: 400 });
@@ -59,6 +60,7 @@ export async function POST(request: NextRequest) {
       file_type: fileType,
       storage_path: storagePath,
       file_size_bytes: file.size,
+      document_category: category === "medical_report" ? "medical_report" : "lab_report",
       processing_status: "pending",
       metadata: {
         uploaded_by: user.id,

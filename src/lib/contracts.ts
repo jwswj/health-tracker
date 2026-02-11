@@ -6,7 +6,7 @@ export type NormalizedObservation = {
   value: number;
   unit: string;
   recordedAt: string;
-  source: "pdf_extraction" | "manual" | "fhir";
+  source: "pdf_extraction" | "text_extraction" | "manual" | "fhir";
   sourceRecordId?: string;
   documentId?: string;
   loincCode?: string;
