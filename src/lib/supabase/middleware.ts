@@ -45,6 +45,7 @@ export async function updateSession(request: NextRequest) {
   // Redirect unauthenticated users to login (except for auth pages)
   if (
     !user &&
+    !request.nextUrl.pathname.startsWith("/api") &&
     !request.nextUrl.pathname.startsWith("/login") &&
     !request.nextUrl.pathname.startsWith("/signup") &&
     !request.nextUrl.pathname.startsWith("/auth")

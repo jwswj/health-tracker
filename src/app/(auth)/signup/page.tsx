@@ -29,15 +29,29 @@ export default function SignUpPage() {
     setError(null);
     setLoading(true);
 
+    const signUpRes = await fetch("/api/auth/signup", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email,
+        password,
+        fullName,
+      }),
+    });
+
+    const signUpJson = (await signUpRes.json()) as { error?: string };
+    if (!signUpRes.ok) {
+      setError(signUpJson.error ?? "Could not create account.");
+      setLoading(false);
+      return;
+    }
+
     const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
+    const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
-      options: {
-        data: {
-          full_name: fullName,
-        },
-      },
     });
 
     if (error) {

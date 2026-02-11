@@ -19,13 +19,13 @@ const extractionSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["name", "value", "unit", "confidence"],
+        required: ["name", "value", "unit", "date", "referenceRangeText", "confidence"],
         properties: {
           name: { type: "string" },
           value: { type: "number" },
           unit: { type: "string" },
-          date: { type: "string" },
-          referenceRangeText: { type: "string" },
+          date: { type: ["string", "null"] },
+          referenceRangeText: { type: ["string", "null"] },
           confidence: { type: "number", minimum: 0, maximum: 1 },
         },
       },
@@ -43,8 +43,8 @@ type RawExtractionResult = {
     name: string;
     value: number;
     unit: string;
-    date?: string;
-    referenceRangeText?: string;
+    date: string | null;
+    referenceRangeText: string | null;
     confidence: number;
   }>;
 };
@@ -101,11 +101,33 @@ function normalizeExtraction(raw: RawExtractionResult): ExtractionResult {
       name: result.name,
       value: result.value,
       unit: result.unit,
-      date: result.date,
-      referenceRangeText: result.referenceRangeText,
+      date: result.date ?? undefined,
+      referenceRangeText: result.referenceRangeText ?? undefined,
       confidence: result.confidence,
     })),
   };
+}
+
+async function getOpenAiErrorMessage(response: Response): Promise<string> {
+  const fallback = `OpenAI extraction failed with status ${response.status}`;
+
+  try {
+    const payload = (await response.json()) as {
+      error?: { message?: string; type?: string; code?: string; param?: string };
+    };
+    const message = payload.error?.message;
+    const code = payload.error?.code;
+    const param = payload.error?.param;
+
+    if (!message) {
+      return fallback;
+    }
+
+    const details = [code, param].filter(Boolean).join(", ");
+    return details ? `${fallback}: ${message} (${details})` : `${fallback}: ${message}`;
+  } catch {
+    return fallback;
+  }
 }
 
 export async function extractBiomarkersFromPdf(pdfBase64: string): Promise<ExtractionResult> {
@@ -153,7 +175,7 @@ export async function extractBiomarkersFromPdf(pdfBase64: string): Promise<Extra
   });
 
   if (!response.ok) {
-    throw new Error(`OpenAI extraction failed with status ${response.status}`);
+    throw new Error(await getOpenAiErrorMessage(response));
   }
 
   const payload = (await response.json()) as Record<string, unknown>;

@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
         user_id: document.user_id,
         raw_response: extraction.rawEvidence,
         extracted_biomarkers: mappedResults,
-        model_used: process.env.OPENAI_EXTRACTION_MODEL ?? "gpt-5-mini",
+        model_used: process.env.OPENAI_EXTRACTION_MODEL ?? "gpt-4.1-mini",
         confidence_score: extraction.confidence,
         status: extraction.requiresReview ? "partial" : "pending",
       })
