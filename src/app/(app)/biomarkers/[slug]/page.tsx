@@ -26,7 +26,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { calculateRetestInfo, getUrgencyLabel, getUrgencyColor } from "@/lib/retest-schedule";
+import {
+  calculateRetestInfo,
+  getUrgencyLabel,
+  type RetestUrgency,
+} from "@/lib/retest-schedule";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import Link from "next/link";
@@ -84,42 +88,46 @@ export default async function BiomarkerDetailPage({
   return (
     <div className="space-y-8">
       {/* Back link + Header */}
-      <div>
+      <div className="space-y-5">
         <Link
           href="/biomarkers"
-          className="mb-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex items-center gap-1 text-xs font-medium uppercase tracking-[0.12em] text-foreground/65 transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
           Back to biomarkers
         </Link>
-        <div className="flex items-center gap-3">
-          {category && (
-            <category.icon className={`size-8 ${category.color}`} />
-          )}
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">
-              {biomarker.name}
-            </h1>
-            <p className="text-muted-foreground">
-              {biomarker.description ?? category?.description}
-            </p>
+        <div className="border-b border-black/75 pb-4">
+          <div className="flex items-center gap-3">
+            {category && (
+              <category.icon className="size-7 text-black/70" />
+            )}
+            <div>
+              <h1 className="text-3xl font-semibold uppercase tracking-[0.03em]">
+                {biomarker.name}
+              </h1>
+              <p className="max-w-3xl text-muted-foreground">
+                {biomarker.description ?? category?.description}
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Summary cards */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Card>
+        <Card className="border-black/70 bg-background/70">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">Latest Value</CardTitle>
           </CardHeader>
           <CardContent>
             {latestReading ? (
               <div className="flex items-center gap-3">
-                <span className="text-2xl font-bold">
+                <span className="bg-[linear-gradient(95deg,#2c4055_0%,#ad5e7c_100%)] bg-clip-text text-3xl font-semibold text-transparent">
                   {latestReading.value} {biomarker.default_unit}
                 </span>
-                {latestStatus && <BiomarkerStatusBadge status={latestStatus} />}
+                {latestStatus && (
+                  <BiomarkerStatusBadge status={latestStatus} tone="protocol" />
+                )}
               </div>
             ) : (
               <span className="text-2xl font-bold text-muted-foreground">--</span>
@@ -127,7 +135,7 @@ export default async function BiomarkerDetailPage({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-black/70 bg-background/70">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">Reference Range</CardTitle>
           </CardHeader>
@@ -155,14 +163,17 @@ export default async function BiomarkerDetailPage({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-black/70 bg-background/70">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">Re-test Schedule</CardTitle>
           </CardHeader>
           <CardContent>
             {retestInfo ? (
               <div>
-                <Badge variant="outline" className={getUrgencyColor(retestInfo.urgency)}>
+                <Badge
+                  variant="outline"
+                  className={getRetestToneClass(retestInfo.urgency)}
+                >
                   {getUrgencyLabel(retestInfo.urgency)}
                 </Badge>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -180,7 +191,7 @@ export default async function BiomarkerDetailPage({
 
       {/* Range indicator bar */}
       {latestReading && range && (
-        <Card>
+        <Card className="border-black/70 bg-background/70">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">Current Position</CardTitle>
           </CardHeader>
@@ -200,7 +211,7 @@ export default async function BiomarkerDetailPage({
       <BiomarkerAiAssessment slug={slug} />
 
       {/* Trend chart */}
-      <Card>
+      <Card className="border-black/70 bg-background/70">
         <CardHeader>
           <CardTitle className="text-sm font-medium">Trend Over Time</CardTitle>
         </CardHeader>
@@ -218,7 +229,7 @@ export default async function BiomarkerDetailPage({
 
       {/* History table */}
       {readings.length > 0 && (
-        <Card>
+        <Card className="border-black/70 bg-background/70">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Reading History</CardTitle>
           </CardHeader>
@@ -226,10 +237,18 @@ export default async function BiomarkerDetailPage({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Value</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Source</TableHead>
+                  <TableHead className="text-[0.7rem] uppercase tracking-[0.1em] text-foreground/55">
+                    Date
+                  </TableHead>
+                  <TableHead className="text-[0.7rem] uppercase tracking-[0.1em] text-foreground/55">
+                    Value
+                  </TableHead>
+                  <TableHead className="text-[0.7rem] uppercase tracking-[0.1em] text-foreground/55">
+                    Status
+                  </TableHead>
+                  <TableHead className="text-[0.7rem] uppercase tracking-[0.1em] text-foreground/55">
+                    Source
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -252,7 +271,9 @@ export default async function BiomarkerDetailPage({
                         {r.value} {r.unit}
                       </TableCell>
                       <TableCell>
-                        {status && <BiomarkerStatusBadge status={status} />}
+                        {status && (
+                          <BiomarkerStatusBadge status={status} tone="protocol" />
+                        )}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {r.source?.replace("_", " ") ?? "—"}
@@ -267,4 +288,17 @@ export default async function BiomarkerDetailPage({
       )}
     </div>
   );
+}
+
+function getRetestToneClass(urgency: RetestUrgency): string {
+  switch (urgency) {
+    case "overdue":
+      return "border-[#ab5c62] bg-[#f4dde0] text-[#5f2a30]";
+    case "due-soon":
+      return "border-[#a47a7f] bg-[#efdee3] text-[#4d3139]";
+    case "upcoming":
+      return "border-[#7f8da0] bg-[#dce4ee] text-[#32475f]";
+    case "not-due":
+      return "border-[#7d8b98] bg-[#e5e8ec] text-[#2f3842]";
+  }
 }

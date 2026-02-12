@@ -77,7 +77,7 @@ export function BiomarkerAiAssessment({ slug }: Props) {
   }, [slug]);
 
   return (
-    <Card>
+    <Card className="border-black/70 bg-background/70">
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm font-medium">AI GP Longevity Assessment</CardTitle>

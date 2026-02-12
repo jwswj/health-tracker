@@ -33,13 +33,18 @@ type TrendLineChartProps = {
 };
 
 const margin = { top: 16, right: 16, bottom: 40, left: 56 };
+const chartStroke = "#1c1f23";
+const chartGrid = "rgba(35, 38, 42, 0.16)";
+const chartAxis = "rgba(24, 27, 31, 0.42)";
+const chartLabel = "rgba(24, 27, 31, 0.62)";
+const optimalBand = "rgba(151, 180, 208, 0.25)";
 
 const tooltipStyles = {
   ...defaultStyles,
-  background: "hsl(var(--popover))",
-  color: "hsl(var(--popover-foreground))",
-  border: "1px solid hsl(var(--border))",
-  borderRadius: "var(--radius)",
+  background: "rgba(247, 248, 249, 0.96)",
+  color: "#1a1d22",
+  border: "1px solid rgba(27, 30, 35, 0.28)",
+  borderRadius: "0px",
   fontSize: "0.75rem",
   padding: "8px 12px",
 };
@@ -152,8 +157,8 @@ function Chart({
           <GridRows
             scale={yScale}
             width={innerWidth}
-            stroke="hsl(var(--border))"
-            strokeOpacity={0.5}
+            stroke={chartGrid}
+            strokeOpacity={1}
           />
 
           {/* Optimal range band */}
@@ -163,8 +168,7 @@ function Chart({
               y={yScale(optimalHigh)}
               width={innerWidth}
               height={yScale(optimalLow) - yScale(optimalHigh)}
-              fill="hsl(var(--optimal))"
-              fillOpacity={0.1}
+              fill={optimalBand}
             />
           )}
 
@@ -173,7 +177,7 @@ function Chart({
             data={data}
             x={(d) => xScale(getDate(d))}
             y={(d) => yScale(getValue(d))}
-            stroke="hsl(var(--primary))"
+            stroke={chartStroke}
             strokeWidth={2}
             curve={curveMonotoneX}
           />
@@ -184,9 +188,9 @@ function Chart({
               key={i}
               cx={xScale(getDate(d))}
               cy={yScale(getValue(d))}
-              r={4}
-              fill="hsl(var(--primary))"
-              stroke="hsl(var(--background))"
+              r={3.5}
+              fill={chartStroke}
+              stroke="#f4f4f5"
               strokeWidth={2}
             />
           ))}
@@ -206,10 +210,10 @@ function Chart({
             top={innerHeight}
             scale={xScale}
             tickFormat={(v) => format(v as Date, "MMM yy")}
-            stroke="hsl(var(--border))"
-            tickStroke="hsl(var(--border))"
+            stroke={chartAxis}
+            tickStroke={chartAxis}
             tickLabelProps={() => ({
-              fill: "hsl(var(--muted-foreground))",
+              fill: chartLabel,
               fontSize: 11,
               textAnchor: "middle" as const,
             })}
@@ -217,10 +221,10 @@ function Chart({
 
           <AxisLeft
             scale={yScale}
-            stroke="hsl(var(--border))"
-            tickStroke="hsl(var(--border))"
+            stroke={chartAxis}
+            tickStroke={chartAxis}
             tickLabelProps={() => ({
-              fill: "hsl(var(--muted-foreground))",
+              fill: chartLabel,
               fontSize: 11,
               textAnchor: "end" as const,
               dy: "0.33em",

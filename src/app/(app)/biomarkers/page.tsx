@@ -2,19 +2,14 @@ import { createClient } from "@/lib/supabase/server";
 import {
   getLatestReadings,
   getAllReadingsForUser,
-  getLatestHealthSummary,
-  getUserProfile,
 } from "@/lib/queries";
 import { classifyBiomarker } from "@/lib/classification";
-import { computeHealthSummaryFingerprint } from "@/lib/health-summary-fingerprint";
 import { BiomarkerStatusBadge } from "@/components/biomarker-status-badge";
 import { BiomarkerSparkline } from "@/components/biomarker-sparkline";
-import { HealthSummaryCard } from "@/components/health-summary-card";
 import { getCategoryBySlug } from "@/lib/categories";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import Link from "next/link";
-import type { HealthSummaryContent } from "@/lib/types";
 
 type FilterValue = "all" | "attention" | "optimal";
 
@@ -39,33 +34,12 @@ export default async function BiomarkersPage({
 
   let readings: Awaited<ReturnType<typeof getLatestReadings>> = [];
   let allReadings: Awaited<ReturnType<typeof getAllReadingsForUser>> = [];
-  let cachedSummary: HealthSummaryContent | null = null;
-  let needsGeneration = false;
   if (user) {
     try {
       [readings, allReadings] = await Promise.all([
         getLatestReadings(supabase, user.id),
         getAllReadingsForUser(supabase, user.id),
       ]);
-
-      // Check health summary cache
-      if (readings.length > 0) {
-        const [latestSummary, profile] = await Promise.all([
-          getLatestHealthSummary(supabase, user.id).catch(() => null),
-          getUserProfile(supabase, user.id).catch(() => null),
-        ]);
-
-        const fingerprint = computeHealthSummaryFingerprint(
-          readings,
-          profile?.updated_at ?? null
-        );
-
-        if (latestSummary && latestSummary.input_fingerprint === fingerprint) {
-          cachedSummary = latestSummary.summary_content;
-        } else {
-          needsGeneration = true;
-        }
-      }
     } catch {
       // Function may not exist yet
     }
@@ -120,22 +94,18 @@ export default async function BiomarkersPage({
   }
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Biomarkers</h1>
-        <p className="text-muted-foreground">
+    <div className="space-y-10">
+      <div className="border-b border-black/75 pb-4">
+        <h1 className="text-3xl font-semibold uppercase tracking-[0.03em]">
+          Biomarkers
+        </h1>
+        <p className="mt-1 text-muted-foreground">
           All your tracked biomarkers with trends over time
         </p>
       </div>
 
-      <HealthSummaryCard
-        cachedSummary={cachedSummary}
-        needsGeneration={needsGeneration}
-        hasReadings={readings.length > 0}
-      />
-
       {readings.length > 0 && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {filterOptions.map((opt) => (
             <Link
               key={opt.value}
@@ -145,19 +115,19 @@ export default async function BiomarkersPage({
                   : `/biomarkers?filter=${opt.value}`
               }
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
+                "inline-flex items-center gap-1.5 border px-3 py-2 text-[0.72rem] font-medium uppercase tracking-[0.1em] transition-colors",
                 filter === opt.value
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-secondary text-secondary-foreground hover:bg-accent"
+                  ? "border-black bg-black text-white"
+                  : "border-black/55 bg-background/70 text-foreground/85 hover:border-black hover:bg-black hover:text-white"
               )}
             >
               {opt.label}
               <span
                 className={cn(
-                  "inline-flex min-w-[1.25rem] items-center justify-center rounded-full px-1 text-xs",
+                  "inline-flex min-w-[1.25rem] items-center justify-center border px-1.5 text-[0.65rem] font-medium",
                   filter === opt.value
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "bg-muted text-muted-foreground"
+                    ? "border-white/35 bg-white/15 text-white"
+                    : "border-black/35 bg-black/8 text-foreground/70"
                 )}
               >
                 {counts[opt.value]}
@@ -168,21 +138,21 @@ export default async function BiomarkersPage({
       )}
 
       {readings.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center">
-          <p className="text-muted-foreground">
+        <div className="border border-black/65 bg-background/70 p-8 text-center">
+          <p className="text-sm uppercase tracking-[0.08em] text-muted-foreground">
             No biomarker readings yet. Upload a lab report to get started.
           </p>
           <Link
             href="/upload"
-            className="mt-4 inline-block text-sm font-medium text-primary underline"
+            className="mt-4 inline-flex items-center border border-black/65 px-3 py-2 text-[0.72rem] font-medium uppercase tracking-[0.1em] transition-colors hover:bg-black hover:text-white"
           >
             Upload a report
           </Link>
         </div>
       ) : (
         filtered.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-8 text-center">
-            <p className="text-muted-foreground">
+          <div className="border border-black/65 bg-background/70 p-8 text-center">
+            <p className="text-sm uppercase tracking-[0.08em] text-muted-foreground">
               {filter === "attention"
                 ? "All biomarkers are in the optimal range."
                 : "No optimal biomarkers to show."}
@@ -192,12 +162,12 @@ export default async function BiomarkersPage({
           Object.entries(byCategory).map(([categorySlug, categoryReadings]) => {
             const category = getCategoryBySlug(categorySlug);
             return (
-              <div key={categorySlug}>
-                <div className="mb-3 flex items-center gap-2">
+              <section key={categorySlug} className="space-y-2">
+                <div className="mb-3 flex items-center gap-2 border-b border-black/55 pb-2">
                   {category && (
-                    <category.icon className={`size-5 ${category.color}`} />
+                    <category.icon className="size-5 text-black/70" />
                   )}
-                  <h2 className="text-lg font-semibold">
+                  <h2 className="text-base font-medium uppercase tracking-[0.08em]">
                     {category?.name ?? categorySlug}
                   </h2>
                 </div>
@@ -210,17 +180,17 @@ export default async function BiomarkersPage({
                       <Link
                         key={r.reading_id}
                         href={`/biomarkers/${r.biomarker_slug}`}
-                        className="flex items-center gap-4 rounded-lg border p-3 transition-colors hover:bg-accent"
+                        className="group flex items-center gap-4 border border-black/65 bg-background/65 px-4 py-3 transition-colors hover:bg-black hover:text-white"
                       >
                         <div className="w-[140px] shrink-0">
-                          <div className="truncate text-sm font-medium">
+                          <div className="truncate text-sm font-medium uppercase tracking-[0.04em]">
                             {r.biomarker_name}
                           </div>
-                          <div className="text-xs text-muted-foreground">
+                          <div className="text-xs text-muted-foreground transition-colors group-hover:text-white/70">
                             {format(new Date(r.recorded_at), "d MMM yyyy")}
                           </div>
                         </div>
-                        <div className="w-[90px] shrink-0 text-right text-sm font-mono">
+                        <div className="w-[105px] shrink-0 text-right text-sm font-mono">
                           {r.value} {r.unit}
                         </div>
                         <div className="hidden sm:block">
@@ -233,13 +203,13 @@ export default async function BiomarkersPage({
                           />
                         </div>
                         <div className="ml-auto">
-                          <BiomarkerStatusBadge status={r.status} />
+                          <BiomarkerStatusBadge status={r.status} tone="protocol" />
                         </div>
                       </Link>
                     );
                   })}
                 </div>
-              </div>
+              </section>
             );
           })
         )

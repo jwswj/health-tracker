@@ -25,7 +25,11 @@ export function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="border border-black/55 bg-background/70 text-foreground hover:bg-black hover:text-white"
+        >
           <User className="size-5" />
           <span className="sr-only">User menu</span>
         </Button>

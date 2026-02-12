@@ -24,9 +24,9 @@ type BiomarkerSparklineProps = {
 };
 
 const statusColor: Record<BiomarkerStatus, string> = {
-  optimal: "var(--optimal)",
-  suboptimal: "var(--suboptimal)",
-  "out-of-range": "var(--out-of-range)",
+  optimal: "#22384d",
+  suboptimal: "#5e6d7d",
+  "out-of-range": "#9e4d57",
 };
 
 export function BiomarkerSparkline({
@@ -115,8 +115,7 @@ export function BiomarkerSparkline({
           y={yScale(bandHigh)}
           width={width}
           height={Math.max(0, yScale(bandLow) - yScale(bandHigh))}
-          fill="var(--optimal)"
-          fillOpacity={0.1}
+          fill="rgba(151, 180, 208, 0.25)"
           rx={3}
         />
       )}
@@ -128,10 +127,10 @@ export function BiomarkerSparkline({
           x2={width}
           y1={yScale(conventionalLow)}
           y2={yScale(conventionalLow)}
-          stroke="var(--out-of-range)"
+          stroke="rgba(158, 77, 87, 0.58)"
           strokeWidth={0.75}
           strokeDasharray="3,3"
-          strokeOpacity={0.4}
+          strokeOpacity={1}
         />
       )}
       {conventionalHigh != null && (
@@ -140,10 +139,10 @@ export function BiomarkerSparkline({
           x2={width}
           y1={yScale(conventionalHigh)}
           y2={yScale(conventionalHigh)}
-          stroke="var(--out-of-range)"
+          stroke="rgba(158, 77, 87, 0.58)"
           strokeWidth={0.75}
           strokeDasharray="3,3"
-          strokeOpacity={0.4}
+          strokeOpacity={1}
         />
       )}
 
@@ -153,9 +152,9 @@ export function BiomarkerSparkline({
           data={data}
           x={(d) => xScale(d.date)}
           y={(d) => yScale(d.value)}
-          stroke="var(--muted-foreground)"
+          stroke="rgba(28, 31, 35, 0.58)"
           strokeWidth={1.5}
-          strokeOpacity={0.5}
+          strokeOpacity={1}
           curve={curveMonotoneX}
         />
       )}
@@ -171,7 +170,7 @@ export function BiomarkerSparkline({
             cy={yScale(d.value)}
             r={r}
             fill={statusColor[d.status]}
-            stroke={isLatest ? "var(--background)" : "none"}
+            stroke={isLatest ? "#f4f4f5" : "none"}
             strokeWidth={isLatest ? 2 : 0}
           />
         );

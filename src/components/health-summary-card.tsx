@@ -65,10 +65,10 @@ export function HealthSummaryCard({
 
   if (loading) {
     return (
-      <div className="rounded-lg border bg-card p-6">
+      <div className="border border-black/70 bg-background/70 p-6">
         <div className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="size-5 animate-spin" />
-          <span className="text-sm font-medium">
+          <span className="text-sm font-medium uppercase tracking-[0.08em]">
             Generating AI health summary...
           </span>
         </div>
@@ -78,8 +78,8 @@ export function HealthSummaryCard({
 
   if (error) {
     return (
-      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-        <p className="text-sm text-destructive">{error}</p>
+      <div className="border border-[#9b7058] bg-[#f1e2d5] p-4">
+        <p className="text-sm text-[#513423]">{error}</p>
       </div>
     );
   }
@@ -87,11 +87,13 @@ export function HealthSummaryCard({
   if (!summary) return null;
 
   return (
-    <div className="rounded-lg border bg-card p-6 space-y-4">
+    <div className="space-y-4 border border-black/70 bg-background/70 p-6">
       <div className="flex items-center gap-2">
-        <Sparkles className="size-5 text-amber-500" />
-        <h2 className="text-lg font-semibold">AI Health Summary</h2>
-        <span className="ml-auto text-xs text-muted-foreground">
+        <Sparkles className="size-5 text-[#4f6a85]" />
+        <h2 className="text-lg font-semibold uppercase tracking-[0.06em]">
+          AI Health Summary
+        </h2>
+        <span className="ml-auto text-xs font-medium uppercase tracking-[0.1em] text-muted-foreground">
           {Math.round(summary.confidence * 100)}% confidence
         </span>
       </div>
@@ -100,7 +102,9 @@ export function HealthSummaryCard({
 
       {summary.keyFindings.length > 0 && (
         <div>
-          <h3 className="text-sm font-medium mb-1.5">Key Findings</h3>
+          <h3 className="mb-1.5 text-sm font-medium uppercase tracking-[0.08em]">
+            Key Findings
+          </h3>
           <ul className="space-y-1">
             {summary.keyFindings.map((finding, i) => (
               <li key={i} className="flex gap-2 text-sm">
@@ -113,16 +117,16 @@ export function HealthSummaryCard({
       )}
 
       {summary.areasOfConcern.length > 0 && (
-        <div className="rounded-md bg-amber-500/10 p-3">
-          <div className="flex items-center gap-1.5 mb-1.5">
-            <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" />
-            <h3 className="text-sm font-medium text-amber-700 dark:text-amber-300">
+        <div className="border border-[#9b7058] bg-[#f1e2d5] p-3">
+          <div className="mb-1.5 flex items-center gap-1.5">
+            <AlertTriangle className="size-4 text-[#7b503c]" />
+            <h3 className="text-sm font-medium uppercase tracking-[0.08em] text-[#513423]">
               Areas of Concern
             </h3>
           </div>
           <ul className="space-y-1">
             {summary.areasOfConcern.map((concern, i) => (
-              <li key={i} className="text-sm text-amber-800 dark:text-amber-200">
+              <li key={i} className="text-sm text-[#5d3f2f]">
                 {concern}
               </li>
             ))}
@@ -131,16 +135,16 @@ export function HealthSummaryCard({
       )}
 
       {summary.positiveNotes.length > 0 && (
-        <div className="rounded-md bg-emerald-500/10 p-3">
-          <div className="flex items-center gap-1.5 mb-1.5">
-            <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-            <h3 className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+        <div className="border border-[#7f8da0] bg-[#dce4ee] p-3">
+          <div className="mb-1.5 flex items-center gap-1.5">
+            <CheckCircle2 className="size-4 text-[#32475f]" />
+            <h3 className="text-sm font-medium uppercase tracking-[0.08em] text-[#32475f]">
               Positive Notes
             </h3>
           </div>
           <ul className="space-y-1">
             {summary.positiveNotes.map((note, i) => (
-              <li key={i} className="text-sm text-emerald-800 dark:text-emerald-200">
+              <li key={i} className="text-sm text-[#32475f]">
                 {note}
               </li>
             ))}
@@ -150,9 +154,11 @@ export function HealthSummaryCard({
 
       {summary.recommendations.length > 0 && (
         <div>
-          <div className="flex items-center gap-1.5 mb-1.5">
-            <Lightbulb className="size-4 text-blue-500" />
-            <h3 className="text-sm font-medium">Recommendations</h3>
+          <div className="mb-1.5 flex items-center gap-1.5">
+            <Lightbulb className="size-4 text-[#6f5c72]" />
+            <h3 className="text-sm font-medium uppercase tracking-[0.08em]">
+              Recommendations
+            </h3>
           </div>
           <ul className="space-y-1">
             {summary.recommendations.map((rec, i) => (

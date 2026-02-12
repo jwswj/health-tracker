@@ -42,15 +42,20 @@ export function RangeIndicatorBar({
   const optLowPct = optimalLow !== null ? toPercent(optimalLow) : convLowPct;
   const optHighPct =
     optimalHigh !== null ? toPercent(optimalHigh) : convHighPct;
+  const isOptimal =
+    value >= (optimalLow ?? -Infinity) && value <= (optimalHigh ?? Infinity);
+  const isConventional =
+    value >= (conventionalLow ?? -Infinity) &&
+    value <= (conventionalHigh ?? Infinity);
 
   return (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <div className="relative h-3 w-full min-w-[120px] rounded-full bg-out-of-range/20">
+          <div className="relative h-3 w-full min-w-[120px] bg-[#dbdcdf]">
             {/* Conventional range (suboptimal) */}
             <div
-              className="absolute top-0 h-full rounded-full bg-suboptimal/30"
+              className="absolute top-0 h-full bg-[#c5cad1]"
               style={{
                 left: `${convLowPct}%`,
                 width: `${convHighPct - convLowPct}%`,
@@ -58,7 +63,7 @@ export function RangeIndicatorBar({
             />
             {/* Optimal range */}
             <div
-              className="absolute top-0 h-full rounded-full bg-optimal/40"
+              className="absolute top-0 h-full bg-[linear-gradient(90deg,#a3bfd8_0%,#dd9cb6_100%)]"
               style={{
                 left: `${optLowPct}%`,
                 width: `${optHighPct - optLowPct}%`,
@@ -67,14 +72,12 @@ export function RangeIndicatorBar({
             {/* Value marker */}
             <div
               className={cn(
-                "absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background shadow-sm",
-                value >= (optimalLow ?? -Infinity) &&
-                  value <= (optimalHigh ?? Infinity)
-                  ? "bg-optimal"
-                  : value >= (conventionalLow ?? -Infinity) &&
-                      value <= (conventionalHigh ?? Infinity)
-                    ? "bg-suboptimal"
-                    : "bg-out-of-range"
+                "absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white shadow-sm",
+                isOptimal
+                  ? "bg-[#22384d]"
+                  : isConventional
+                    ? "bg-[#5e6d7d]"
+                    : "bg-[#9e4d57]"
               )}
               style={{ left: `${valuePercent}%` }}
             />

@@ -60,11 +60,11 @@ export default async function CategoryPage({
     <div className="space-y-8">
       <div>
         <Link
-          href="/dashboard"
+          href="/biomarkers"
           className="mb-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
-          Back to dashboard
+          Back to biomarkers
         </Link>
         <div className="flex items-center gap-3">
           <category.icon className={`size-8 ${category.color}`} />

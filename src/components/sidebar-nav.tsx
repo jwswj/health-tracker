@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard,
   TestTubes,
+  Sparkles,
   Clock,
   Upload,
   FileText,
@@ -25,8 +25,8 @@ import {
 import { useState } from "react";
 
 const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/biomarkers", label: "Biomarkers", icon: TestTubes },
+  { href: "/ai-summary", label: "AI Summary", icon: Sparkles },
   { href: "/timeline", label: "Timeline", icon: Clock },
   { href: "/upload", label: "Upload", icon: Upload },
   { href: "/documents", label: "Documents", icon: FileText },
@@ -39,11 +39,11 @@ export function SidebarNav() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navContent = (
-    <nav className="flex-1 space-y-1 px-2 py-4">
+    <nav className="flex-1 space-y-1.5 px-3 py-5">
       {navItems.map((item) => {
         const isActive =
           pathname === item.href ||
-          (item.href !== "/dashboard" && pathname.startsWith(item.href));
+          pathname.startsWith(`${item.href}/`);
 
         const link = (
           <Link
@@ -51,10 +51,10 @@ export function SidebarNav() {
             href={item.href}
             onClick={() => setMobileOpen(false)}
             className={cn(
-              "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+              "flex items-center gap-3 border px-3 py-2.5 text-[0.7rem] font-medium uppercase tracking-[0.14em] transition-colors",
               isActive
-                ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                ? "border-sidebar-foreground bg-sidebar-accent text-sidebar-accent-foreground"
+                : "border-transparent text-sidebar-foreground/62 hover:border-sidebar-foreground/40 hover:text-sidebar-foreground",
               collapsed && "justify-center px-2"
             )}
           >
@@ -83,7 +83,7 @@ export function SidebarNav() {
       <Button
         variant="ghost"
         size="icon"
-        className="fixed left-3 top-3 z-50 md:hidden"
+        className="fixed left-3 top-3 z-50 border border-black/60 bg-background/85 text-foreground hover:bg-black hover:text-white md:hidden"
         onClick={() => setMobileOpen(!mobileOpen)}
       >
         {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
@@ -92,7 +92,7 @@ export function SidebarNav() {
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          className="fixed inset-0 z-40 bg-black/35 backdrop-blur-sm md:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
@@ -100,12 +100,15 @@ export function SidebarNav() {
       {/* Mobile sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-56 flex-col border-r bg-sidebar text-sidebar-foreground transition-transform duration-200 md:hidden",
+          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-sidebar-border bg-sidebar/95 text-sidebar-foreground backdrop-blur-xl transition-transform duration-200 md:hidden",
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        <div className="flex h-14 items-center border-b px-4">
-          <Link href="/dashboard" className="text-lg font-semibold">
+        <div className="flex h-16 items-center border-b border-sidebar-border px-4">
+          <Link
+            href="/biomarkers"
+            className="text-sm font-medium uppercase tracking-[0.18em]"
+          >
             Health Tracker
           </Link>
         </div>
@@ -115,24 +118,28 @@ export function SidebarNav() {
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          "hidden h-screen flex-col border-r bg-sidebar text-sidebar-foreground transition-all duration-200 md:flex",
+          "hidden h-screen flex-col border-r border-sidebar-border bg-sidebar/70 text-sidebar-foreground backdrop-blur-xl transition-all duration-200 md:flex",
           collapsed ? "w-16" : "w-56"
         )}
       >
         <div
           className={cn(
-            "flex h-14 items-center border-b px-4",
+            "flex h-16 items-center border-b border-sidebar-border px-4",
             collapsed ? "justify-center" : "justify-between"
           )}
         >
           {!collapsed && (
-            <Link href="/dashboard" className="text-lg font-semibold">
+            <Link
+              href="/biomarkers"
+              className="text-[0.72rem] font-medium uppercase tracking-[0.18em]"
+            >
               Health Tracker
             </Link>
           )}
           <Button
             variant="ghost"
             size="icon-sm"
+            className="border border-transparent hover:border-sidebar-border"
             onClick={() => setCollapsed(!collapsed)}
           >
             {collapsed ? (
