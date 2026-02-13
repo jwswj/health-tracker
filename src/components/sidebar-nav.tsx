@@ -118,7 +118,7 @@ export function SidebarNav() {
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          "hidden h-screen flex-col border-r border-sidebar-border bg-sidebar/70 text-sidebar-foreground backdrop-blur-xl transition-all duration-200 md:flex",
+          "hidden h-full flex-col border-r border-sidebar-border bg-sidebar/70 text-sidebar-foreground backdrop-blur-xl transition-all duration-200 md:flex",
           collapsed ? "w-16" : "w-56"
         )}
       >
