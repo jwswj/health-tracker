@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { canManageMember } from "@/lib/member-access";
+import { mapBiomarkerName } from "@/lib/biomarker-mapper";
 import { getSupabaseSecretKey, getSupabaseUrl } from "@/lib/supabase/env";
 
 type ConfirmPayload = {
@@ -53,10 +54,18 @@ export async function POST(request: NextRequest) {
   }
 
   const normalizedBiomarkers = biomarkers
-    .map((biomarker) => ({
-      ...biomarker,
-      slug: normalizeSlug(biomarker.slug),
-    }))
+    .map((biomarker) => {
+      const mappedFromSlug = mapBiomarkerName(biomarker.slug);
+      const mappedFromName = biomarker.test_name
+        ? mapBiomarkerName(biomarker.test_name)
+        : null;
+      const resolvedSlug = mappedFromSlug ?? mappedFromName ?? biomarker.slug;
+
+      return {
+        ...biomarker,
+        slug: normalizeSlug(resolvedSlug),
+      };
+    })
     .filter((biomarker) => biomarker.slug.length > 0);
 
   if (normalizedBiomarkers.length === 0) {

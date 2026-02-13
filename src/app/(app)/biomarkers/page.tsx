@@ -3,7 +3,11 @@ import {
   getLatestReadings,
   getAllReadingsForUser,
 } from "@/lib/queries";
-import { classifyBiomarker } from "@/lib/classification";
+import {
+  classifyBiomarker,
+  type BiomarkerStatus,
+} from "@/lib/classification";
+import { ATTIA_CRITICAL_BIOMARKERS } from "@/lib/attia-critical-biomarkers";
 import { BiomarkerStatusBadge } from "@/components/biomarker-status-badge";
 import { BiomarkerSparkline } from "@/components/biomarker-sparkline";
 import { getCategoryBySlug } from "@/lib/categories";
@@ -18,6 +22,24 @@ const filterOptions: { value: FilterValue; label: string }[] = [
   { value: "attention", label: "Needs Attention" },
   { value: "optimal", label: "Optimal" },
 ];
+
+type BiomarkerListRow = {
+  key: string;
+  reading_id: string | null;
+  biomarker_type_id: string;
+  biomarker_name: string;
+  biomarker_slug: string;
+  category: string;
+  value: number | null;
+  unit: string;
+  recorded_at: string | null;
+  conventional_low: number | null;
+  conventional_high: number | null;
+  optimal_low: number | null;
+  optimal_high: number | null;
+  status: BiomarkerStatus | "not-measured";
+  isMeasured: boolean;
+};
 
 export default async function BiomarkersPage({
   searchParams,
@@ -60,8 +82,9 @@ export default async function BiomarkersPage({
     });
   }
 
-  // Classify each reading and attach status
-  const classified = readings.map((r) => ({
+  // Classify each measured reading and attach status.
+  const measuredRows: BiomarkerListRow[] = readings.map((r) => ({
+    key: r.reading_id,
     ...r,
     status: classifyBiomarker(r.value, {
       conventional_low: r.conventional_low,
@@ -69,22 +92,47 @@ export default async function BiomarkersPage({
       optimal_low: r.optimal_low,
       optimal_high: r.optimal_high,
     }),
+    isMeasured: true,
   }));
 
-  // Counts for filter pills
+  const measuredSlugs = new Set(readings.map((r) => r.biomarker_slug));
+
+  const missingCriticalRows: BiomarkerListRow[] = ATTIA_CRITICAL_BIOMARKERS
+    .filter((biomarker) => !measuredSlugs.has(biomarker.slug))
+    .map((biomarker) => ({
+      key: `missing:${biomarker.slug}`,
+      reading_id: null,
+      biomarker_type_id: `missing:${biomarker.slug}`,
+      biomarker_name: biomarker.name,
+      biomarker_slug: biomarker.slug,
+      category: biomarker.category,
+      value: null,
+      unit: biomarker.defaultUnit,
+      recorded_at: null,
+      conventional_low: null,
+      conventional_high: null,
+      optimal_low: null,
+      optimal_high: null,
+      status: "not-measured",
+      isMeasured: false,
+    }));
+
+  const rows = [...measuredRows, ...missingCriticalRows];
+
+  // Counts for filter pills.
   const counts = {
-    all: classified.length,
-    attention: classified.filter((r) => r.status !== "optimal").length,
-    optimal: classified.filter((r) => r.status === "optimal").length,
+    all: rows.length,
+    attention: rows.filter((r) => r.status !== "optimal").length,
+    optimal: rows.filter((r) => r.status === "optimal").length,
   };
 
   // Apply filter
   const filtered =
     filter === "attention"
-      ? classified.filter((r) => r.status !== "optimal")
+      ? rows.filter((r) => r.status !== "optimal")
       : filter === "optimal"
-        ? classified.filter((r) => r.status === "optimal")
-        : classified;
+        ? rows.filter((r) => r.status === "optimal")
+        : rows;
 
   // Group filtered readings by category
   const byCategory: Record<string, typeof filtered> = {};
@@ -104,7 +152,7 @@ export default async function BiomarkersPage({
         </p>
       </div>
 
-      {readings.length > 0 && (
+      {rows.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {filterOptions.map((opt) => (
             <Link
@@ -137,7 +185,7 @@ export default async function BiomarkersPage({
         </div>
       )}
 
-      {readings.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="border border-black/65 bg-background/70 p-8 text-center">
           <p className="text-sm uppercase tracking-[0.08em] text-muted-foreground">
             No biomarker readings yet. Upload a lab report to get started.
@@ -173,12 +221,37 @@ export default async function BiomarkersPage({
                 </div>
                 <div className="space-y-1">
                   {categoryReadings.map((r) => {
-                    const history =
-                      readingsByBiomarker[r.biomarker_type_id] ?? [];
+                    if (!r.isMeasured) {
+                      return (
+                        <Link
+                          key={r.key}
+                          href={`/biomarkers/${r.biomarker_slug}`}
+                          className="group flex items-center gap-4 border border-dashed border-black/50 bg-background/50 px-4 py-3 transition-colors hover:bg-black hover:text-white"
+                        >
+                          <div className="w-[140px] shrink-0">
+                            <div className="truncate text-sm font-medium uppercase tracking-[0.04em]">
+                              {r.biomarker_name}
+                            </div>
+                            <div className="text-xs text-muted-foreground transition-colors group-hover:text-white/70">
+                              Not measured
+                            </div>
+                          </div>
+                          <div className="w-[105px] shrink-0 text-right text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground transition-colors group-hover:text-white/70">
+                            not measured
+                          </div>
+                          <div className="hidden sm:block" />
+                          <div className="ml-auto">
+                            <BiomarkerStatusBadge status={r.status} tone="protocol" />
+                          </div>
+                        </Link>
+                      );
+                    }
+
+                    const history = readingsByBiomarker[r.biomarker_type_id] ?? [];
 
                     return (
                       <Link
-                        key={r.reading_id}
+                        key={r.key}
                         href={`/biomarkers/${r.biomarker_slug}`}
                         className="group flex items-center gap-4 border border-black/65 bg-background/65 px-4 py-3 transition-colors hover:bg-black hover:text-white"
                       >
@@ -187,7 +260,9 @@ export default async function BiomarkersPage({
                             {r.biomarker_name}
                           </div>
                           <div className="text-xs text-muted-foreground transition-colors group-hover:text-white/70">
-                            {format(new Date(r.recorded_at), "d MMM yyyy")}
+                            {r.recorded_at
+                              ? format(new Date(r.recorded_at), "d MMM yyyy")
+                              : "Not measured"}
                           </div>
                         </div>
                         <div className="w-[105px] shrink-0 text-right text-sm font-mono">

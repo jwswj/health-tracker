@@ -7,25 +7,33 @@
 const aliasMap: Record<string, string> = {
   // Heart Health
   "total cholesterol": "total-cholesterol",
+  "total chol": "total-cholesterol",
   "cholesterol total": "total-cholesterol",
   "serum cholesterol": "total-cholesterol",
   "hdl cholesterol": "hdl-cholesterol",
   "hdl-cholesterol": "hdl-cholesterol",
   "hdl-c": "hdl-cholesterol",
+  "hdl c": "hdl-cholesterol",
   "high density lipoprotein": "hdl-cholesterol",
   "ldl cholesterol": "ldl-cholesterol",
   "ldl-cholesterol": "ldl-cholesterol",
   "ldl-c": "ldl-cholesterol",
+  "ldl c": "ldl-cholesterol",
   "low density lipoprotein": "ldl-cholesterol",
   "serum triglycerides": "triglycerides",
   triglycerides: "triglycerides",
+  triglyceride: "triglycerides",
   trigs: "triglycerides",
   "non hdl cholesterol": "non-hdl-cholesterol",
   "non-hdl cholesterol": "non-hdl-cholesterol",
+  "non hdl-c": "non-hdl-cholesterol",
+  "non-hdl-c": "non-hdl-cholesterol",
+  "non hdl c": "non-hdl-cholesterol",
   "total cholesterol to hdl ratio": "tc-hdl-ratio",
   "tc/hdl ratio": "tc-hdl-ratio",
   "tc/hdl": "tc-hdl-ratio",
   "chol/hdl ratio": "tc-hdl-ratio",
+  "chol/hdl": "tc-hdl-ratio",
 
   // Advanced Heart
   "high-sensitivity crp": "hs-crp",
@@ -232,6 +240,8 @@ function normalizeAlias(value: string) {
     .toLowerCase()
     .trim()
     .replace(/[.,;:]/g, "")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/\s*\/\s*/g, "/")
     .replace(/\s+/g, " ");
 }
 
@@ -252,6 +262,20 @@ export function mapBiomarkerName(name: string): string | null {
 
   // Direct match
   if (aliasMap[normalized] !== undefined) return aliasMap[normalized];
+
+  // Handle variants where units/extra text are included in parentheses.
+  const withoutParenthetical = normalized.replace(/\([^)]*\)/g, "").trim();
+  if (
+    withoutParenthetical.length > 0 &&
+    aliasMap[withoutParenthetical] !== undefined
+  ) {
+    return aliasMap[withoutParenthetical];
+  }
+
+  // eGFR labels often include units, e.g. "eGFR(ml/min)".
+  if (withoutParenthetical.startsWith("egfr") || normalized.startsWith("egfr")) {
+    return "egfr";
+  }
 
   // Try expanding or stripping specimen-type prefixes
   for (const [prefix, expansion] of Object.entries(specimenPrefixes)) {

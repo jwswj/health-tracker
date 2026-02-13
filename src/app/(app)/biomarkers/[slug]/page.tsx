@@ -7,6 +7,7 @@ import {
   getUserProfile,
 } from "@/lib/queries";
 import { classifyBiomarker } from "@/lib/classification";
+import { getAttiaCriticalBiomarkerBySlug } from "@/lib/attia-critical-biomarkers";
 import { getCategoryBySlug } from "@/lib/categories";
 import { BiomarkerStatusBadge } from "@/components/biomarker-status-badge";
 import { RangeIndicatorBar } from "@/components/range-indicator-bar";
@@ -50,21 +51,31 @@ export default async function BiomarkerDetailPage({
   if (!user) notFound();
 
   const biomarker = await getBiomarkerBySlug(supabase, slug);
-  if (!biomarker) notFound();
+  const attiaBiomarker = biomarker ? null : getAttiaCriticalBiomarkerBySlug(slug);
+  if (!biomarker && !attiaBiomarker) notFound();
+  const isVirtualBiomarker = biomarker == null && attiaBiomarker != null;
 
-  const [readings, profile] = await Promise.all([
-    getReadingsForBiomarker(supabase, user.id, biomarker.id),
-    getUserProfile(supabase, user.id),
-  ]);
+  const resolvedName = biomarker?.name ?? attiaBiomarker?.name ?? slug;
+  const resolvedCategorySlug = biomarker?.category ?? attiaBiomarker?.category ?? "";
+  const resolvedDescription =
+    biomarker?.description ??
+    attiaBiomarker?.description ??
+    null;
+  const resolvedUnit = biomarker?.default_unit ?? attiaBiomarker?.defaultUnit ?? "";
 
-  const ranges = await getReferenceRanges(
-    supabase,
-    biomarker.id,
-    profile?.sex
-  );
+  const [readings, profile] = biomarker
+    ? await Promise.all([
+        getReadingsForBiomarker(supabase, user.id, biomarker.id),
+        getUserProfile(supabase, user.id),
+      ])
+    : [[], null];
+
+  const ranges = biomarker
+    ? await getReferenceRanges(supabase, biomarker.id, profile?.sex)
+    : [];
 
   const range = ranges[0];
-  const category = getCategoryBySlug(biomarker.category);
+  const category = getCategoryBySlug(resolvedCategorySlug);
   const latestReading = readings.length > 0 ? readings[readings.length - 1] : null;
 
   const latestStatus = latestReading && range
@@ -77,7 +88,7 @@ export default async function BiomarkerDetailPage({
     : null;
 
   const retestInfo = latestReading
-    ? calculateRetestInfo(latestReading.recorded_at, biomarker.retest_interval_days)
+    ? calculateRetestInfo(latestReading.recorded_at, biomarker?.retest_interval_days ?? 365)
     : null;
 
   const chartData = readings.map((r) => ({
@@ -103,11 +114,29 @@ export default async function BiomarkerDetailPage({
             )}
             <div>
               <h1 className="text-3xl font-semibold uppercase tracking-[0.03em]">
-                {biomarker.name}
+                {resolvedName}
               </h1>
               <p className="max-w-3xl text-muted-foreground">
-                {biomarker.description ?? category?.description}
+                {resolvedDescription ?? category?.description ?? "No biomarker description available."}
               </p>
+              {isVirtualBiomarker && attiaBiomarker && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="border-black/60 bg-background/70">
+                    Attia Critical Biomarker
+                  </Badge>
+                  {attiaBiomarker.sources.map((source) => (
+                    <a
+                      key={source.url}
+                      href={source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs uppercase tracking-[0.08em] text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
+                    >
+                      {source.label}
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -123,14 +152,19 @@ export default async function BiomarkerDetailPage({
             {latestReading ? (
               <div className="flex items-center gap-3">
                 <span className="bg-[linear-gradient(95deg,#2c4055_0%,#ad5e7c_100%)] bg-clip-text text-3xl font-semibold text-transparent">
-                  {latestReading.value} {biomarker.default_unit}
+                  {latestReading.value} {resolvedUnit}
                 </span>
                 {latestStatus && (
                   <BiomarkerStatusBadge status={latestStatus} tone="protocol" />
                 )}
               </div>
             ) : (
-              <span className="text-2xl font-bold text-muted-foreground">--</span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                  not measured
+                </span>
+                <BiomarkerStatusBadge status="not-measured" tone="protocol" />
+              </div>
             )}
           </CardContent>
         </Card>
@@ -146,19 +180,23 @@ export default async function BiomarkerDetailPage({
                   <div>
                     Optimal:{" "}
                     <span className="font-medium">
-                      {range.optimal_low}–{range.optimal_high} {biomarker.default_unit}
+                      {range.optimal_low}–{range.optimal_high} {resolvedUnit}
                     </span>
                   </div>
                 )}
                 {range.conventional_low != null && range.conventional_high != null && (
                   <div className="text-muted-foreground">
                     Conventional:{" "}
-                    {range.conventional_low}–{range.conventional_high} {biomarker.default_unit}
+                    {range.conventional_low}–{range.conventional_high} {resolvedUnit}
                   </div>
                 )}
               </div>
             ) : (
-              <span className="text-sm text-muted-foreground">No ranges available</span>
+              <span className="text-sm text-muted-foreground">
+                {isVirtualBiomarker
+                  ? "No reference range configured yet for this biomarker."
+                  : "No ranges available"}
+              </span>
             )}
           </CardContent>
         </Card>
@@ -196,19 +234,19 @@ export default async function BiomarkerDetailPage({
             <CardTitle className="text-sm font-medium">Current Position</CardTitle>
           </CardHeader>
           <CardContent>
-            <RangeIndicatorBar
-              value={latestReading.value}
-              unit={biomarker.default_unit}
-              conventionalLow={range.conventional_low}
-              conventionalHigh={range.conventional_high}
-              optimalLow={range.optimal_low}
+              <RangeIndicatorBar
+                value={latestReading.value}
+                unit={resolvedUnit}
+                conventionalLow={range.conventional_low}
+                conventionalHigh={range.conventional_high}
+                optimalLow={range.optimal_low}
               optimalHigh={range.optimal_high}
             />
           </CardContent>
         </Card>
       )}
 
-      <BiomarkerAiAssessment slug={slug} />
+      {biomarker && <BiomarkerAiAssessment slug={slug} />}
 
       {/* Trend chart */}
       <Card className="border-black/70 bg-background/70">
@@ -218,7 +256,7 @@ export default async function BiomarkerDetailPage({
         <CardContent>
           <TrendLineChart
             data={chartData}
-            unit={biomarker.default_unit}
+            unit={resolvedUnit}
             optimalLow={range?.optimal_low}
             optimalHigh={range?.optimal_high}
             conventionalLow={range?.conventional_low}

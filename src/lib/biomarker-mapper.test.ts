@@ -19,7 +19,9 @@ describe("mapBiomarkerName", () => {
 
   it("maps common abbreviations", () => {
     expect(mapBiomarkerName("HDL-C")).toBe("hdl-cholesterol");
+    expect(mapBiomarkerName("HDL - C")).toBe("hdl-cholesterol");
     expect(mapBiomarkerName("LDL-C")).toBe("ldl-cholesterol");
+    expect(mapBiomarkerName("LDL - C")).toBe("ldl-cholesterol");
     expect(mapBiomarkerName("HbA1c")).toBe("hba1c");
     expect(mapBiomarkerName("FT3")).toBe("free-t3");
     expect(mapBiomarkerName("FT4")).toBe("free-t4");
@@ -77,6 +79,11 @@ describe("mapBiomarkerName", () => {
     expect(mapBiomarkerName("Creatinine.")).toBe("creatinine");
     expect(mapBiomarkerName("Anion Gap")).toBe("anion-gap");
     expect(mapBiomarkerName("Trop T (sensitive)")).toBe("troponin-t-sensitive");
+    expect(mapBiomarkerName("TOTAL CHOL")).toBe("total-cholesterol");
+    expect(mapBiomarkerName("CHOL/HDL")).toBe("tc-hdl-ratio");
+    expect(mapBiomarkerName("TRIGLYCERIDE")).toBe("triglycerides");
+    expect(mapBiomarkerName("NON HDL-C")).toBe("non-hdl-cholesterol");
+    expect(mapBiomarkerName("EGFR(ML/MIN)")).toBe("egfr");
   });
 
   it("returns null for unknown names", () => {
