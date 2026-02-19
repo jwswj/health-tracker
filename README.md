@@ -22,11 +22,16 @@ A personal and family health tracking dashboard focused on longevity and prevent
 | UI | React 19, Tailwind CSS 4, Radix UI |
 | Charts | Visx, D3.js |
 | Database | Supabase (PostgreSQL) |
-| Auth | Supabase Auth |
+| Auth | Supabase Auth (email/password + Google OAuth) |
 | Storage | Supabase Storage |
 | AI | OpenAI API |
+| Hosting | Cloudflare Workers via [@opennextjs/cloudflare](https://opennext.js.org/cloudflare) |
 | Testing | Vitest, Testing Library |
 | Medical imaging | DWV (DICOM viewer) |
+
+## Live site
+
+**[biomarkerhistory.com](https://biomarkerhistory.com)**
 
 ## Getting started
 
@@ -85,6 +90,40 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000) to view the app.
 
+## Deployment
+
+The app is deployed to [Cloudflare Workers](https://workers.cloudflare.com/) using the [@opennextjs/cloudflare](https://opennext.js.org/cloudflare) adapter, which converts the Next.js output into a format compatible with the Workers runtime.
+
+### Deploy
+
+```bash
+pnpm deploy
+```
+
+This runs `opennextjs-cloudflare build` (which invokes `next build` internally) and then deploys to Cloudflare Workers. The custom domain `biomarkerhistory.com` is configured in `wrangler.jsonc`.
+
+### Preview locally in Workers runtime
+
+```bash
+pnpm preview
+```
+
+### Configuration
+
+- `wrangler.jsonc` -- Cloudflare Workers config (custom domain, compatibility flags, bindings)
+- `open-next.config.ts` -- OpenNext adapter config
+- `.dev.vars` -- local dev environment overrides for Workers
+- `public/_headers` -- static asset cache headers
+
+Environment variables (Supabase, OpenAI) need to be set as secrets on the Worker:
+
+```bash
+npx wrangler secret put NEXT_PUBLIC_SUPABASE_URL
+npx wrangler secret put NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+npx wrangler secret put SUPABASE_SECRET_KEY
+npx wrangler secret put OPENAI_API_KEY
+```
+
 ## Scripts
 
 | Command | Description |
@@ -92,6 +131,8 @@ Open [http://localhost:3000](http://localhost:3000) to view the app.
 | `pnpm dev` | Start the Next.js dev server |
 | `pnpm build` | Build for production |
 | `pnpm start` | Start the production server |
+| `pnpm deploy` | Build and deploy to Cloudflare Workers |
+| `pnpm preview` | Build and preview in Workers runtime locally |
 | `pnpm lint` | Run ESLint |
 | `pnpm test` | Run tests in watch mode |
 | `pnpm test:run` | Run tests once |
