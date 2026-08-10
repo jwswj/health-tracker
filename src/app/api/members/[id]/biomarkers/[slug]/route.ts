@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb } from "@/lib/db";
 import { canAccessMember } from "@/lib/member-access";
 import {
   getBiomarkerBySlug,
@@ -13,31 +14,29 @@ export async function GET(
   context: { params: Promise<{ id: string; slug: string }> }
 ) {
   const { id: memberId, slug } = await context.params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const canAccess = await canAccessMember(supabase, user.id, memberId);
+  const db = await getDb();
+  const canAccess = await canAccessMember(db, user.id, memberId);
   if (!canAccess) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const biomarker = await getBiomarkerBySlug(supabase, slug);
+  const biomarker = await getBiomarkerBySlug(db, slug);
   if (!biomarker) {
     return NextResponse.json({ error: "Biomarker not found" }, { status: 404 });
   }
 
   const [readings, profile] = await Promise.all([
-    getReadingsForBiomarker(supabase, memberId, biomarker.id),
-    getUserProfile(supabase, memberId),
+    getReadingsForBiomarker(db, memberId, biomarker.id),
+    getUserProfile(db, memberId),
   ]);
 
-  const ranges = await getReferenceRanges(supabase, biomarker.id, profile?.sex ?? null);
+  const ranges = await getReferenceRanges(db, biomarker.id, profile?.sex ?? null);
 
   return NextResponse.json({
     memberId,

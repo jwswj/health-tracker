@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -61,8 +60,6 @@ function toEditableMedications(rows: ProfileMedication[]) {
 }
 
 export default function DetailsPage() {
-  const supabase = useMemo(() => createClient(), []);
-  const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingMedications, setSavingMedications] = useState(false);
@@ -77,69 +74,48 @@ export default function DetailsPage() {
 
   useEffect(() => {
     async function loadDetails() {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const res = await fetch("/api/profile/details");
 
-      if (!user) {
+      if (!res.ok) {
         setLoading(false);
         return;
       }
-      setUserId(user.id);
 
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("full_name, date_of_birth, sex")
-        .eq("id", user.id)
-        .single();
+      const { profile, medications } = (await res.json()) as {
+        profile: {
+          full_name: string | null;
+          date_of_birth: string | null;
+          sex: "male" | "female" | "other" | null;
+        };
+        medications: ProfileMedication[];
+      };
 
-      if (!profileError && profile) {
-        setForm({
-          fullName: profile.full_name ?? "",
-          dateOfBirth: profile.date_of_birth ?? "",
-          sex: profile.sex ?? "",
-        });
-      }
-
-      const { data: medicationsData, error: medicationsError } = await supabase
-        .from("profile_medications")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("start_date", { ascending: false });
-
-      if (!medicationsError || medicationsError.code !== "42P01") {
-        const rows = (medicationsData ?? []) as ProfileMedication[];
-        setEditableMedications(toEditableMedications(rows));
-      }
-
+      setForm({
+        fullName: profile.full_name ?? "",
+        dateOfBirth: profile.date_of_birth ?? "",
+        sex: profile.sex ?? "",
+      });
+      setEditableMedications(toEditableMedications(medications ?? []));
       setLoading(false);
     }
 
     void loadDetails();
-  }, [supabase]);
+  }, []);
 
   async function persistBasicProfile() {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const res = await fetch("/api/profile/details", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fullName: form.fullName.trim() || null,
+        dateOfBirth: form.dateOfBirth || null,
+        sex: form.sex || null,
+      }),
+    });
 
-    if (!user) {
-      throw new Error("You must be signed in.");
-    }
-
-    const updatePayload: Record<string, unknown> = {
-      full_name: form.fullName.trim() || null,
-      date_of_birth: form.dateOfBirth || null,
-      sex: form.sex || null,
-    };
-
-    const { error } = await supabase
-      .from("profiles")
-      .update(updatePayload)
-      .eq("id", user.id);
-
-    if (error) {
-      throw new Error(error.message);
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error ?? "Failed to save profile");
     }
   }
 
@@ -187,10 +163,6 @@ export default function DetailsPage() {
   }
 
   async function persistMedications() {
-    if (!userId) {
-      throw new Error("You must be signed in.");
-    }
-
     const rows = editableMedications
       .map((row) => {
         const name = row.medication_name.trim();
@@ -198,7 +170,6 @@ export default function DetailsPage() {
         const endDate = row.is_current ? null : row.end_date || firstOfCurrentMonth();
 
         return {
-          user_id: userId,
           medication_name: name,
           dose: row.dose.trim() || null,
           frequency: row.frequency.trim() || null,
@@ -213,23 +184,15 @@ export default function DetailsPage() {
       })
       .filter((row) => row.medication_name.length > 0);
 
-    const { error: deleteError } = await supabase
-      .from("profile_medications")
-      .delete()
-      .eq("user_id", userId);
+    const res = await fetch("/api/profile/details", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ medications: rows }),
+    });
 
-    if (deleteError) {
-      throw new Error(deleteError.message);
-    }
-
-    if (rows.length > 0) {
-      const { error: insertError } = await supabase
-        .from("profile_medications")
-        .insert(rows);
-
-      if (insertError) {
-        throw new Error(insertError.message);
-      }
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error ?? "Failed to save medications");
     }
   }
 

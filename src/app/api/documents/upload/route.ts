@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso } from "@/lib/db";
+import { getDocumentById } from "@/lib/queries";
+import { uploadDocumentFile } from "@/lib/storage";
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -30,44 +30,40 @@ export async function POST(request: NextRequest) {
     fileType = "other";
   }
 
-  // Upload to Supabase Storage
+  // Upload to R2
   const storagePath = `${user.id}/${Date.now()}-${file.name}`;
-  const buffer = Buffer.from(await file.arrayBuffer());
 
-  const { error: uploadError } = await supabase.storage
-    .from("documents")
-    .upload(storagePath, buffer, {
-      contentType: file.type,
-      upsert: false,
-    });
-
-  if (uploadError) {
+  try {
+    await uploadDocumentFile(storagePath, await file.arrayBuffer(), file.type);
+  } catch (error) {
     return NextResponse.json(
-      { error: `Upload failed: ${uploadError.message}` },
+      { error: `Upload failed: ${error instanceof Error ? error.message : "unknown error"}` },
       { status: 500 }
     );
   }
 
   // Create document record
-  const { data: document, error: dbError } = await supabase
-    .from("documents")
-    .insert({
-      user_id: user.id,
-      file_name: file.name,
-      file_type: fileType,
-      storage_path: storagePath,
-      file_size_bytes: file.size,
-      processing_status: "pending",
-    })
-    .select()
-    .single();
+  const db = await getDb();
+  const documentId = newId();
 
-  if (dbError) {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO documents (
+           id, user_id, file_name, file_type, storage_path, file_size_bytes,
+           processing_status, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?7)`
+      )
+      .bind(documentId, user.id, file.name, fileType, storagePath, file.size, nowIso())
+      .run();
+  } catch (error) {
     return NextResponse.json(
-      { error: `Database error: ${dbError.message}` },
+      { error: `Database error: ${error instanceof Error ? error.message : "unknown error"}` },
       { status: 500 }
     );
   }
+
+  const document = await getDocumentById(db, documentId);
 
   return NextResponse.json({ document });
 }

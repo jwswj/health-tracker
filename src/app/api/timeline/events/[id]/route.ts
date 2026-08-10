@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, nowIso, parseJsonColumn } from "@/lib/db";
 import type { TimelineEvent, TimelineEventType } from "@/lib/types";
 
 const VALID_EVENT_TYPES: TimelineEventType[] = [
@@ -31,10 +32,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -64,22 +62,48 @@ export async function PATCH(
   if (payload.outcome !== undefined) update.outcome = payload.outcome?.trim() || null;
   if (payload.documentId !== undefined) update.document_id = payload.documentId || null;
 
-  const { data, error } = await supabase
-    .from("timeline_events")
-    .update(update)
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .select()
-    .single();
+  const db = await getDb();
 
-  if (error) {
-    if (error.code === "PGRST116") {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const columns = Object.keys(update);
+  if (columns.length > 0) {
+    const setClause = columns
+      .map((column, index) => `${column} = ?${index + 1}`)
+      .join(", ");
+    const values = columns.map((column) => update[column]);
+
+    try {
+      const result = await db
+        .prepare(
+          `UPDATE timeline_events SET ${setClause}, updated_at = ?${columns.length + 1}
+           WHERE id = ?${columns.length + 2} AND user_id = ?${columns.length + 3}`
+        )
+        .bind(...values, nowIso(), id, user.id)
+        .run();
+
+      if (result.meta.changes === 0) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Failed to update event" },
+        { status: 500 }
+      );
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json(data as TimelineEvent);
+  const row = await db
+    .prepare("SELECT * FROM timeline_events WHERE id = ?1 AND user_id = ?2")
+    .bind(id, user.id)
+    .first<Record<string, unknown>>();
+
+  if (!row) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  return NextResponse.json({
+    ...row,
+    metadata: parseJsonColumn<Record<string, unknown>>(row.metadata, {}),
+  } as TimelineEvent);
 }
 
 export async function DELETE(
@@ -87,23 +111,24 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { error } = await supabase
-    .from("timeline_events")
-    .delete()
-    .eq("id", id)
-    .eq("user_id", user.id);
+  const db = await getDb();
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  try {
+    await db
+      .prepare("DELETE FROM timeline_events WHERE id = ?1 AND user_id = ?2")
+      .bind(id, user.id)
+      .run();
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Failed to delete event" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ ok: true });

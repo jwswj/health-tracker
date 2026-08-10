@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb } from "@/lib/db";
+import { getDocumentById } from "@/lib/queries";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -19,33 +21,20 @@ export default async function DocumentDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) notFound();
 
-  const { data: document, error } = await supabase
-    .from("documents")
-    .select("*")
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .single();
+  const db = await getDb();
+  const document = await getDocumentById(db, id);
 
-  if (error || !document) notFound();
+  if (!document || document.user_id !== user.id) notFound();
 
   const doc = document as Document;
 
-  // Get signed URL for viewing
-  const { data: urlData } =
-    doc.storage_path
-      ? await supabase.storage
-          .from("documents")
-          .createSignedUrl(doc.storage_path, 3600) // 1 hour
-      : { data: null };
-
-  const signedUrl = urlData?.signedUrl;
+  // Stream the file from R2 through the authenticated API route
+  // (replaces Supabase Storage signed URLs).
+  const fileUrl = doc.storage_path ? `/api/documents/${doc.id}/file` : null;
 
   return (
     <div className="space-y-8">
@@ -88,11 +77,11 @@ export default async function DocumentDetailPage({
             <div className="whitespace-pre-wrap rounded-md bg-muted/50 p-4 text-sm">
               {doc.content}
             </div>
-          ) : signedUrl ? (
+          ) : fileUrl ? (
             <DocumentViewer
               fileType={doc.file_type}
               fileName={doc.file_name}
-              signedUrl={signedUrl}
+              signedUrl={fileUrl}
             />
           ) : (
             <p className="text-sm text-muted-foreground">

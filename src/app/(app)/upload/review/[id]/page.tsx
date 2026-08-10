@@ -22,7 +22,6 @@ import {
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { use } from "react";
 
@@ -90,22 +89,22 @@ export default function ReviewPage({
 
   useEffect(() => {
     async function loadExtraction() {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("document_extractions")
-        .select("*")
-        .eq("id", id)
-        .single();
+      const res = await fetch(`/api/extractions/${id}`);
 
-      if (error || !data) {
+      if (!res.ok) {
         toast.error("Extraction not found");
         router.push("/upload");
         return;
       }
 
-      setExtraction(data as unknown as ExtractionData);
+      const { extraction: data, biomarkerTypes } = (await res.json()) as {
+        extraction: ExtractionData;
+        biomarkerTypes: BiomarkerTypeOption[];
+      };
 
-      const extracted = data.extracted_biomarkers as unknown as ExtractedBiomarker[];
+      setExtraction(data);
+
+      const extracted = data.extracted_biomarkers;
       const initialSelected = new Set<number>();
       const initialSlugs: Record<number, string> = {};
 
@@ -123,13 +122,7 @@ export default function ReviewPage({
 
       setSlugByIndex(initialSlugs);
       setSelectedBiomarkers(initialSelected);
-
-      const { data: biomarkerTypes } = await supabase
-        .from("biomarker_types")
-        .select("slug, name")
-        .order("slug", { ascending: true });
-
-      setKnownTypes((biomarkerTypes ?? []) as BiomarkerTypeOption[]);
+      setKnownTypes(biomarkerTypes ?? []);
 
       if (data.raw_response && typeof data.raw_response === "object") {
         const rawResponse = data.raw_response as Record<string, unknown>;

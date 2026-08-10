@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso, toBool } from "@/lib/db";
 import {
   getBiomarkerBySlug,
   getBiomarkerAssessmentForReading,
   getReadingsForBiomarker,
   getReferenceRanges,
   getUserProfile,
+  getUserMedications,
+  getUserSurgeries,
 } from "@/lib/queries";
 import { classifyBiomarker } from "@/lib/classification";
 import { generateBiomarkerAssessment } from "@/lib/openai-assessment";
@@ -54,89 +57,54 @@ function computeTrend(latestValue: number, previousValue: number | null) {
   };
 }
 
-function isUndefinedTableError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error)) {
-    return false;
-  }
-
-  const code = (error as { code?: string }).code;
-  return (
-    code === "42P01" || // postgres undefined_table
-    code === "PGRST205" // postgrest relation not found
-  );
-}
-
 export async function GET(
   _request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const biomarker = await getBiomarkerBySlug(supabase, slug);
+  const db = await getDb();
+
+  const biomarker = await getBiomarkerBySlug(db, slug);
   if (!biomarker) {
     return NextResponse.json({ error: "Biomarker not found" }, { status: 404 });
   }
 
-  const [readings, profile] = await Promise.all([
-    getReadingsForBiomarker(supabase, user.id, biomarker.id),
-    getUserProfile(supabase, user.id),
+  const [readings, profile, surgeriesData, medicationsData] = await Promise.all([
+    getReadingsForBiomarker(db, user.id, biomarker.id),
+    getUserProfile(db, user.id),
+    getUserSurgeries(db, user.id),
+    getUserMedications(db, user.id),
   ]);
 
-  const [{ data: surgeriesData, error: surgeriesError }, { data: medicationsData, error: medicationsError }] =
-    await Promise.all([
-      supabase
-        .from("profile_surgeries")
-        .select(
-          "procedure_name, body_part, actions_taken, surgery_date, surgeon_name, facility_name, notes"
-        )
-        .eq("user_id", user.id)
-        .order("surgery_date", { ascending: false }),
-      supabase
-        .from("profile_medications")
-        .select(
-          "medication_name, start_date, end_date, is_current, dose, frequency, recommended_by, recommendation_source, recommendation_location, notes"
-        )
-        .eq("user_id", user.id)
-        .order("start_date", { ascending: false }),
-    ]);
+  const surgeries = surgeriesData.map((surgery) => ({
+    procedure: surgery.procedure_name,
+    bodyPart: surgery.body_part,
+    actionsTaken: surgery.actions_taken,
+    date: surgery.surgery_date,
+    surgeon: surgery.surgeon_name,
+    location: surgery.facility_name,
+    notes: surgery.notes,
+  }));
 
-  const surgeries =
-    surgeriesError && surgeriesError.code === "42P01"
-      ? []
-      : (surgeriesData ?? []).map((surgery) => ({
-          procedure: surgery.procedure_name,
-          bodyPart: surgery.body_part,
-          actionsTaken: surgery.actions_taken,
-          date: surgery.surgery_date,
-          surgeon: surgery.surgeon_name,
-          location: surgery.facility_name,
-          notes: surgery.notes,
-        }));
-
-  const medications =
-    medicationsError && medicationsError.code === "42P01"
-      ? []
-      : (medicationsData ?? []).map((medication) => ({
-          name: medication.medication_name,
-          startDate: medication.start_date,
-          endDate: medication.end_date,
-          isCurrent: medication.is_current,
-          dose: medication.dose,
-          frequency: medication.frequency,
-          recommendedBy: medication.recommended_by,
-          recommendationSource: medication.recommendation_source ?? "unknown",
-          recommendationLocation: medication.recommendation_location,
-          notes: medication.notes,
-        }));
+  const medications = medicationsData.map((medication) => ({
+    name: medication.medication_name,
+    startDate: medication.start_date,
+    endDate: medication.end_date,
+    isCurrent: toBool(medication.is_current),
+    dose: medication.dose,
+    frequency: medication.frequency,
+    recommendedBy: medication.recommended_by,
+    recommendationSource: medication.recommendation_source ?? "unknown",
+    recommendationLocation: medication.recommendation_location,
+    notes: medication.notes,
+  }));
 
   if (readings.length === 0) {
     return NextResponse.json({
@@ -145,7 +113,7 @@ export async function GET(
     });
   }
 
-  const ranges = await getReferenceRanges(supabase, biomarker.id, profile?.sex);
+  const ranges = await getReferenceRanges(db, biomarker.id, profile?.sex);
   const range = ranges[0] ?? null;
 
   const latestReading = readings[readings.length - 1];
@@ -167,21 +135,15 @@ export async function GET(
     let assessment: BiomarkerAssessmentContent | null = null;
     let cached = false;
 
-    try {
-      const existing = await getBiomarkerAssessmentForReading(
-        supabase,
-        user.id,
-        biomarker.id,
-        latestReading.id
-      );
-      if (existing) {
-        assessment = existing.assessment_content as BiomarkerAssessmentContent;
-        cached = true;
-      }
-    } catch (cacheReadError) {
-      if (!isUndefinedTableError(cacheReadError)) {
-        throw cacheReadError;
-      }
+    const existing = await getBiomarkerAssessmentForReading(
+      db,
+      user.id,
+      biomarker.id,
+      latestReading.id
+    );
+    if (existing) {
+      assessment = existing.assessment_content;
+      cached = true;
     }
 
     if (!assessment) {
@@ -235,20 +197,29 @@ export async function GET(
         })),
       });
 
-      const { error: cacheWriteError } = await supabase
-        .from("biomarker_assessments")
-        .upsert(
-          {
-            user_id: user.id,
-            biomarker_type_id: biomarker.id,
-            latest_reading_id: latestReading.id,
-            assessment_content: assessment,
-            model_used: assessment.model,
-          },
-          { onConflict: "user_id,biomarker_type_id,latest_reading_id" }
-        );
-
-      if (cacheWriteError && !isUndefinedTableError(cacheWriteError)) {
+      try {
+        await db
+          .prepare(
+            `INSERT INTO biomarker_assessments (
+               id, user_id, biomarker_type_id, latest_reading_id,
+               assessment_content, model_used, generated_at, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+             ON CONFLICT (user_id, biomarker_type_id, latest_reading_id) DO UPDATE SET
+               assessment_content = excluded.assessment_content,
+               model_used = excluded.model_used,
+               generated_at = excluded.generated_at`
+          )
+          .bind(
+            newId(),
+            user.id,
+            biomarker.id,
+            latestReading.id,
+            JSON.stringify(assessment),
+            assessment.model,
+            nowIso()
+          )
+          .run();
+      } catch (cacheWriteError) {
         console.error("Failed to cache biomarker assessment:", cacheWriteError);
       }
     }

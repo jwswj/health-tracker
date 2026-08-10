@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso } from "@/lib/db";
+import { getDocumentById } from "@/lib/queries";
+import { uploadDocumentFile } from "@/lib/storage";
 import { canManageMember } from "@/lib/member-access";
 
 function detectFileType(file: File): "pdf" | "dicom" | "image" | "other" {
@@ -14,10 +17,7 @@ function sanitizeFilename(name: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -32,49 +32,58 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "No file provided" }, { status: 400 });
   }
 
-  const canManage = await canManageMember(supabase, user.id, memberId);
+  const db = await getDb();
+  const canManage = await canManageMember(db, user.id, memberId);
   if (!canManage) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const fileType = detectFileType(file);
   const storagePath = `${memberId}/${Date.now()}-${sanitizeFilename(file.name)}`;
-  const buffer = Buffer.from(await file.arrayBuffer());
 
-  const { error: uploadError } = await supabase.storage
-    .from("documents")
-    .upload(storagePath, buffer, {
-      contentType: file.type,
-      upsert: false,
-    });
-
-  if (uploadError) {
-    return NextResponse.json({ error: `Upload failed: ${uploadError.message}` }, { status: 500 });
+  try {
+    await uploadDocumentFile(storagePath, await file.arrayBuffer(), file.type);
+  } catch (error) {
+    return NextResponse.json(
+      { error: `Upload failed: ${error instanceof Error ? error.message : "unknown error"}` },
+      { status: 500 }
+    );
   }
 
-  const { data: document, error: dbError } = await supabase
-    .from("documents")
-    .insert({
-      user_id: memberId,
-      file_name: file.name,
-      file_type: fileType,
-      storage_path: storagePath,
-      file_size_bytes: file.size,
-      document_category: category === "medical_report" ? "medical_report" : "lab_report",
-      processing_status: "pending",
-      metadata: {
-        uploaded_by: user.id,
-      },
-    })
-    .select()
-    .single();
+  const documentId = newId();
+  const now = nowIso();
 
-  if (dbError) {
-    return NextResponse.json({ error: `Database error: ${dbError.message}` }, { status: 500 });
+  try {
+    await db
+      .prepare(
+        `INSERT INTO documents (
+           id, user_id, file_name, file_type, storage_path, file_size_bytes,
+           document_category, processing_status, metadata, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', ?8, ?9, ?9)`
+      )
+      .bind(
+        documentId,
+        memberId,
+        file.name,
+        fileType,
+        storagePath,
+        file.size,
+        category === "medical_report" ? "medical_report" : "lab_report",
+        JSON.stringify({ uploaded_by: user.id }),
+        now
+      )
+      .run();
+  } catch (error) {
+    return NextResponse.json(
+      { error: `Database error: ${error instanceof Error ? error.message : "unknown error"}` },
+      { status: 500 }
+    );
   }
+
+  const document = await getDocumentById(db, documentId);
 
   return NextResponse.json({
-    uploadId: document.id,
+    uploadId: documentId,
     document,
   });
 }

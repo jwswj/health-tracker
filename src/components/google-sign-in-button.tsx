@@ -1,21 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 
 export function GoogleSignInButton() {
   const [loading, setLoading] = useState(false)
 
-  async function handleGoogleSignIn() {
+  function handleGoogleSignIn() {
     setLoading(true)
-    const supabase = createClient()
-    await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/api/auth/callback`,
-      },
-    })
+    window.location.href = "/api/auth/google/start"
   }
 
   return (

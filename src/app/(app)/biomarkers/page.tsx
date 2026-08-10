@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb } from "@/lib/db";
 import {
   getLatestReadings,
   getAllReadingsForUser,
@@ -49,21 +50,19 @@ export default async function BiomarkersPage({
   const { filter: rawFilter } = await searchParams;
   const filter: FilterValue =
     rawFilter === "attention" || rawFilter === "optimal" ? rawFilter : "all";
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   let readings: Awaited<ReturnType<typeof getLatestReadings>> = [];
   let allReadings: Awaited<ReturnType<typeof getAllReadingsForUser>> = [];
   if (user) {
     try {
+      const db = await getDb();
       [readings, allReadings] = await Promise.all([
-        getLatestReadings(supabase, user.id),
-        getAllReadingsForUser(supabase, user.id),
+        getLatestReadings(db, user.id),
+        getAllReadingsForUser(db, user.id),
       ]);
     } catch {
-      // Function may not exist yet
+      // Tables may not exist yet
     }
   }
 

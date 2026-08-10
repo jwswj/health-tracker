@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and fill in your account ID.
+cloudflare_account_id = "your-cloudflare-account-id"
+
+# Optional overrides:
+# d1_database_name = "health-tracker-db"
+# r2_bucket_name   = "health-tracker-documents"
+# r2_location      = "OC"

@@ -22,5 +22,18 @@
       "binding": "WORKER_SELF_REFERENCE",
       "service": "health-tracker"
     }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "health-tracker-db",
+      "database_id": "aec85053-7fde-4bbd-858d-b3460ff5a51f"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "DOCUMENTS",
+      "bucket_name": "health-tracker-documents"
+    }
   ]
 }

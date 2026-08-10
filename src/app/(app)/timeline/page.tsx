@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb } from "@/lib/db";
 import {
   getTimelineEvents,
   getUserMedications,
@@ -79,10 +80,7 @@ export default async function TimelinePage({
     ? (rawFilter as FilterValue)
     : "all";
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return (
@@ -94,12 +92,13 @@ export default async function TimelinePage({
 
   let allEntries: Awaited<ReturnType<typeof aggregateTimeline>> = [];
   try {
+    const db = await getDb();
     const [events, medications, documents, documentDates, healthSummaries] = await Promise.all([
-      getTimelineEvents(supabase, user.id),
-      getUserMedications(supabase, user.id),
-      getUserDocuments(supabase, user.id),
-      getDocumentReportDates(supabase, user.id),
-      getHealthSummaries(supabase, user.id).catch(() => []),
+      getTimelineEvents(db, user.id),
+      getUserMedications(db, user.id),
+      getUserDocuments(db, user.id),
+      getDocumentReportDates(db, user.id),
+      getHealthSummaries(db, user.id).catch(() => []),
     ]);
     allEntries = aggregateTimeline({ events, medications, documents, documentDates, healthSummaries });
   } catch {

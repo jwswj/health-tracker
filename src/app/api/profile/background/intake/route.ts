@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/server";
+import type { D1Database } from "@cloudflare/workers-types";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso } from "@/lib/db";
 import { parseBackgroundIntake } from "@/lib/openai-background-intake";
 import { isIsoDate, normalizeDateWithFallback } from "@/lib/date-utils";
 import type { MedicationRecommendationSource } from "@/lib/types";
@@ -158,68 +159,64 @@ function buildFollowUpQuestions(
 }
 
 async function syncSurgeryTimelineEvents(
-  supabase: SupabaseClient,
+  db: D1Database,
   userId: string,
   surgeries: SurgeryRowForTimeline[]
 ) {
-  const { error: deleteError } = await supabase
-    .from("timeline_events")
-    .delete()
-    .eq("user_id", userId)
-    .eq("source", "profile_surgery");
+  try {
+    await db
+      .prepare(
+        "DELETE FROM timeline_events WHERE user_id = ?1 AND source = 'profile_surgery'"
+      )
+      .bind(userId)
+      .run();
 
-  if (deleteError) {
-    if (deleteError.code === "42P01") {
+    if (surgeries.length === 0) {
       return;
     }
-    throw new Error(
-      `Failed to sync surgery timeline events: ${deleteError.message}`
+
+    const now = nowIso();
+    await db.batch(
+      surgeries.map((surgery) =>
+        db
+          .prepare(
+            `INSERT INTO timeline_events (
+               id, user_id, event_type, title, provider_name, facility,
+               event_date, description, source, metadata, created_at, updated_at
+             ) VALUES (?1, ?2, 'procedure', ?3, ?4, ?5, ?6, ?7, 'profile_surgery', ?8, ?9, ?9)`
+          )
+          .bind(
+            newId(),
+            userId,
+            surgery.procedure_name,
+            surgery.surgeon_name,
+            surgery.facility_name,
+            surgery.surgery_date,
+            surgery.notes,
+            JSON.stringify({
+              surgeryId: surgery.id,
+              bodyPart: surgery.body_part,
+              actionsTaken: surgery.actions_taken,
+            }),
+            now
+          )
+      )
     );
-  }
-
-  if (surgeries.length === 0) {
-    return;
-  }
-
-  const surgeryEvents = surgeries.map((surgery) => ({
-    user_id: userId,
-    event_type: "procedure",
-    title: surgery.procedure_name,
-    provider_name: surgery.surgeon_name,
-    facility: surgery.facility_name,
-    event_date: surgery.surgery_date,
-    description: surgery.notes,
-    source: "profile_surgery",
-    metadata: {
-      surgeryId: surgery.id,
-      bodyPart: surgery.body_part,
-      actionsTaken: surgery.actions_taken,
-    },
-  }));
-
-  const { error: insertError } = await supabase
-    .from("timeline_events")
-    .insert(surgeryEvents);
-
-  if (insertError) {
-    if (insertError.code === "42P01") {
-      return;
-    }
+  } catch (error) {
     throw new Error(
-      `Failed to sync surgery timeline events: ${insertError.message}`
+      `Failed to sync surgery timeline events: ${error instanceof Error ? error.message : "unknown error"}`
     );
   }
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const db = await getDb();
 
   const payload = (await request.json()) as IntakePayload;
   const backgroundText = payload.backgroundText?.trim() ?? "";
@@ -427,84 +424,134 @@ export async function POST(request: NextRequest) {
       allergies: allergiesText,
     };
 
-    const { error: profileError } = await supabase
-      .from("profiles")
-      .update(profileUpdate)
-      .eq("id", user.id);
-
-    if (profileError) {
-      throw new Error(`Failed to update profile: ${profileError.message}`);
+    try {
+      await db
+        .prepare(
+          `UPDATE profiles SET
+             full_name = ?2,
+             date_of_birth = ?3,
+             sex = ?4,
+             background_free_text = ?5,
+             background_ai_summary = ?6,
+             background_last_parsed_at = ?7,
+             previous_surgeries = ?8,
+             current_medications = ?9,
+             chronic_conditions = ?10,
+             allergies = ?11
+           WHERE id = ?1`
+        )
+        .bind(
+          user.id,
+          profileUpdate.full_name,
+          profileUpdate.date_of_birth,
+          profileUpdate.sex,
+          profileUpdate.background_free_text,
+          profileUpdate.background_ai_summary,
+          profileUpdate.background_last_parsed_at,
+          profileUpdate.previous_surgeries,
+          profileUpdate.current_medications,
+          profileUpdate.chronic_conditions,
+          profileUpdate.allergies
+        )
+        .run();
+    } catch (error) {
+      throw new Error(
+        `Failed to update profile: ${error instanceof Error ? error.message : "unknown error"}`
+      );
     }
 
-    const { error: deleteSurgeriesError } = await supabase
-      .from("profile_surgeries")
-      .delete()
-      .eq("user_id", user.id);
-
-    if (deleteSurgeriesError) {
-      throw new Error(`Failed to replace surgeries: ${deleteSurgeriesError.message}`);
+    try {
+      await db
+        .prepare("DELETE FROM profile_surgeries WHERE user_id = ?1")
+        .bind(user.id)
+        .run();
+    } catch (error) {
+      throw new Error(
+        `Failed to replace surgeries: ${error instanceof Error ? error.message : "unknown error"}`
+      );
     }
 
     let insertedSurgeries: SurgeryRowForTimeline[] = [];
 
     if (normalizedSurgeries.length > 0) {
-      const { data: insertedRows, error: surgeriesError } = await supabase
-        .from("profile_surgeries")
-        .insert(
-          normalizedSurgeries.map((surgery) => ({
-            user_id: user.id,
-            procedure_name: surgery.procedure,
-            body_part: surgery.bodyPart,
-            actions_taken: surgery.actionsTaken,
-            surgery_date: surgery.date,
-            surgeon_name: surgery.surgeon,
-            facility_name: surgery.location,
-            notes: surgery.notes,
-          }))
-        )
-        .select(
-          "id, procedure_name, body_part, actions_taken, surgery_date, surgeon_name, facility_name, notes"
+      try {
+        const rows = await db.batch<SurgeryRowForTimeline>(
+          normalizedSurgeries.map((surgery) =>
+            db
+              .prepare(
+                `INSERT INTO profile_surgeries (
+                   id, user_id, procedure_name, body_part, actions_taken,
+                   surgery_date, surgeon_name, facility_name, notes
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                 RETURNING id, procedure_name, body_part, actions_taken,
+                           surgery_date, surgeon_name, facility_name, notes`
+              )
+              .bind(
+                newId(),
+                user.id,
+                surgery.procedure,
+                surgery.bodyPart,
+                surgery.actionsTaken,
+                surgery.date,
+                surgery.surgeon,
+                surgery.location,
+                surgery.notes
+              )
+          )
         );
-
-      if (surgeriesError) {
-        throw new Error(`Failed to save surgeries: ${surgeriesError.message}`);
+        insertedSurgeries = rows.flatMap((result) => result.results ?? []);
+      } catch (error) {
+        throw new Error(
+          `Failed to save surgeries: ${error instanceof Error ? error.message : "unknown error"}`
+        );
       }
-
-      insertedSurgeries = (insertedRows ?? []) as SurgeryRowForTimeline[];
     }
 
-    await syncSurgeryTimelineEvents(supabase, user.id, insertedSurgeries);
+    await syncSurgeryTimelineEvents(db, user.id, insertedSurgeries);
 
-    const { error: deleteMedsError } = await supabase
-      .from("profile_medications")
-      .delete()
-      .eq("user_id", user.id);
-
-    if (deleteMedsError) {
-      throw new Error(`Failed to replace medications: ${deleteMedsError.message}`);
+    try {
+      await db
+        .prepare("DELETE FROM profile_medications WHERE user_id = ?1")
+        .bind(user.id)
+        .run();
+    } catch (error) {
+      throw new Error(
+        `Failed to replace medications: ${error instanceof Error ? error.message : "unknown error"}`
+      );
     }
 
     if (normalizedMedications.length > 0) {
-      const { error: medicationsError } = await supabase
-        .from("profile_medications")
-        .insert(
-          normalizedMedications.map((medication) => ({
-            user_id: user.id,
-            medication_name: medication.name,
-            dose: medication.dose,
-            frequency: medication.frequency,
-            recommended_by: medication.recommendedBy,
-            recommendation_source: medication.recommendationSource,
-            recommendation_location: medication.recommendationLocation,
-            start_date: medication.startDate,
-            end_date: medication.endDate,
-            is_current: medication.isCurrent,
-            notes: medication.notes,
-          }))
+      try {
+        await db.batch(
+          normalizedMedications.map((medication) =>
+            db
+              .prepare(
+                `INSERT INTO profile_medications (
+                   id, user_id, medication_name, dose, frequency,
+                   recommended_by, recommendation_source, recommendation_location,
+                   start_date, end_date, is_current, notes
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`
+              )
+              .bind(
+                newId(),
+                user.id,
+                medication.name,
+                medication.dose,
+                medication.frequency,
+                medication.recommendedBy,
+                medication.recommendationSource,
+                medication.recommendationLocation,
+                medication.startDate,
+                medication.endDate,
+                medication.isCurrent ? 1 : 0,
+                medication.notes
+              )
+          )
         );
-
-      if (medicationsError) {
-        throw new Error(`Failed to save medications: ${medicationsError.message}`);
+      } catch (error) {
+        throw new Error(
+          `Failed to save medications: ${error instanceof Error ? error.message : "unknown error"}`
+        );
       }
     }
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId } from "@/lib/db";
 import { getConnectorAdapter } from "@/lib/connectors";
 import { canManageMember } from "@/lib/member-access";
 
@@ -14,10 +15,7 @@ export async function POST(
     return NextResponse.json({ error: "Unsupported connector provider" }, { status: 400 });
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -36,7 +34,8 @@ export async function POST(
     return NextResponse.json({ error: "code is required" }, { status: 400 });
   }
 
-  const canManage = await canManageMember(supabase, user.id, memberId);
+  const db = await getDb();
+  const canManage = await canManageMember(db, user.id, memberId);
   if (!canManage) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -48,32 +47,41 @@ export async function POST(
     metadata: body.metadata,
   });
 
-  const { data: connection, error: connectionError } = await supabase
-    .from("source_connections")
-    .upsert(
-      {
-        user_id: memberId,
-        provider: adapter.provider,
-        external_account_id: callback.externalAccountId,
-        encrypted_access_token: callback.encryptedAccessToken,
-        encrypted_refresh_token: callback.encryptedRefreshToken,
-        status: "active",
-        metadata: callback.metadata ?? {},
-      },
-      { onConflict: "user_id,provider,external_account_id" }
-    )
-    .select()
-    .single();
+  try {
+    const connection = await db
+      .prepare(
+        `INSERT INTO source_connections (
+           id, user_id, provider, external_account_id,
+           encrypted_access_token, encrypted_refresh_token, status, metadata
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'active', ?7)
+         ON CONFLICT (user_id, provider, external_account_id) DO UPDATE SET
+           encrypted_access_token = excluded.encrypted_access_token,
+           encrypted_refresh_token = excluded.encrypted_refresh_token,
+           status = 'active',
+           metadata = excluded.metadata
+         RETURNING *`
+      )
+      .bind(
+        newId(),
+        memberId,
+        adapter.provider,
+        callback.externalAccountId,
+        callback.encryptedAccessToken,
+        callback.encryptedRefreshToken,
+        JSON.stringify(callback.metadata ?? {})
+      )
+      .first();
 
-  if (connectionError) {
+    return NextResponse.json({
+      provider: adapter.provider,
+      connection,
+    });
+  } catch (error) {
     return NextResponse.json(
-      { error: `Failed to persist connector link: ${connectionError.message}` },
+      {
+        error: `Failed to persist connector link: ${error instanceof Error ? error.message : "unknown error"}`,
+      },
       { status: 500 }
     );
   }
-
-  return NextResponse.json({
-    provider: adapter.provider,
-    connection,
-  });
 }

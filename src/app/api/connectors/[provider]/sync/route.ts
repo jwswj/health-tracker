@@ -1,7 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId } from "@/lib/db";
 import { getConnectorAdapter } from "@/lib/connectors";
 import { canManageMember } from "@/lib/member-access";
+
+type SourceConnectionRow = {
+  id: string;
+  user_id: string;
+  provider: string;
+  cursor: string | null;
+};
 
 export async function POST(
   request: NextRequest,
@@ -14,10 +22,7 @@ export async function POST(
     return NextResponse.json({ error: "Unsupported connector provider" }, { status: 400 });
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -34,45 +39,46 @@ export async function POST(
     return NextResponse.json({ error: "connectionId is required" }, { status: 400 });
   }
 
-  const canManage = await canManageMember(supabase, user.id, memberId);
+  const db = await getDb();
+  const canManage = await canManageMember(db, user.id, memberId);
   if (!canManage) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { data: connection, error: connectionError } = await supabase
-    .from("source_connections")
-    .select("*")
-    .eq("id", body.connectionId)
-    .eq("user_id", memberId)
-    .eq("provider", adapter.provider)
-    .single();
+  const connection = await db
+    .prepare(
+      `SELECT id, user_id, provider, cursor
+       FROM source_connections
+       WHERE id = ?1 AND user_id = ?2 AND provider = ?3`
+    )
+    .bind(body.connectionId, memberId, adapter.provider)
+    .first<SourceConnectionRow>();
 
-  if (connectionError || !connection) {
+  if (!connection) {
     return NextResponse.json({ error: "Connection not found" }, { status: 404 });
   }
 
   const idempotencyKey = body.idempotencyKey ?? `${adapter.provider}:${crypto.randomUUID()}`;
+  const syncRunId = newId();
 
-  const { data: syncRun, error: runError } = await supabase
-    .from("sync_runs")
-    .insert({
-      connection_id: connection.id,
-      user_id: memberId,
-      provider: adapter.provider,
-      idempotency_key: idempotencyKey,
-      status: "running",
-    })
-    .select()
-    .single();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO sync_runs (id, connection_id, user_id, provider, idempotency_key, status)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'running')`
+      )
+      .bind(syncRunId, connection.id, memberId, adapter.provider, idempotencyKey)
+      .run();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown error";
 
-  if (runError) {
-    if (runError.code === "23505") {
-      const { data: existingRun } = await supabase
-        .from("sync_runs")
-        .select("*")
-        .eq("connection_id", connection.id)
-        .eq("idempotency_key", idempotencyKey)
-        .single();
+    if (message.includes("UNIQUE constraint failed")) {
+      const existingRun = await db
+        .prepare(
+          `SELECT * FROM sync_runs WHERE connection_id = ?1 AND idempotency_key = ?2`
+        )
+        .bind(connection.id, idempotencyKey)
+        .first();
 
       return NextResponse.json({
         status: "duplicate",
@@ -80,7 +86,10 @@ export async function POST(
       });
     }
 
-    return NextResponse.json({ error: `Failed to start sync run: ${runError.message}` }, { status: 500 });
+    return NextResponse.json(
+      { error: `Failed to start sync run: ${message}` },
+      { status: 500 }
+    );
   }
 
   try {
@@ -102,12 +111,13 @@ export async function POST(
 
     let insertedCount = 0;
     if (uniqueSlugs.length > 0) {
-      const { data: types } = await supabase
-        .from("biomarker_types")
-        .select("id, slug")
-        .in("slug", uniqueSlugs);
+      const placeholders = uniqueSlugs.map((_, index) => `?${index + 1}`).join(", ");
+      const { results: types } = await db
+        .prepare(`SELECT id, slug FROM biomarker_types WHERE slug IN (${placeholders})`)
+        .bind(...uniqueSlugs)
+        .all<{ id: string; slug: string }>();
 
-      const slugToTypeId = new Map(types?.map((type) => [type.slug, type.id]) ?? []);
+      const slugToTypeId = new Map((types ?? []).map((type) => [type.slug, type.id]));
 
       const rows = mapped
         .map((observation) => ({
@@ -116,58 +126,70 @@ export async function POST(
           value: observation.value,
           unit: observation.unit,
           recorded_at: observation.recordedAt,
-          source: "fhir" as const,
         }))
-        .filter((row) => row.biomarker_type_id);
+        .filter(
+          (row): row is typeof row & { biomarker_type_id: string } =>
+            Boolean(row.biomarker_type_id)
+        );
 
       if (rows.length > 0) {
-        const { data: inserted, error: insertError } = await supabase
-          .from("biomarker_readings")
-          .insert(rows)
-          .select("id");
+        await db.batch(
+          rows.map((row) =>
+            db
+              .prepare(
+                `INSERT INTO biomarker_readings (
+                   id, user_id, biomarker_type_id, value, unit, recorded_at, source
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'fhir')`
+              )
+              .bind(
+                newId(),
+                row.user_id,
+                row.biomarker_type_id,
+                row.value,
+                row.unit,
+                row.recorded_at
+              )
+          )
+        );
 
-        if (insertError) {
-          throw new Error(insertError.message);
-        }
-
-        insertedCount = inserted?.length ?? 0;
+        insertedCount = rows.length;
       }
     }
 
-    await supabase
-      .from("source_connections")
-      .update({
-        cursor: result.nextCursor ?? connection.cursor,
-        last_synced_at: new Date().toISOString(),
-      })
-      .eq("id", connection.id);
+    await db
+      .prepare(
+        `UPDATE source_connections SET cursor = ?2, last_synced_at = ?3 WHERE id = ?1`
+      )
+      .bind(connection.id, result.nextCursor ?? connection.cursor, new Date().toISOString())
+      .run();
 
-    await supabase
-      .from("sync_runs")
-      .update({
-        status: "completed",
-        records_fetched: result.recordsFetched,
-        records_upserted: insertedCount,
-        finished_at: new Date().toISOString(),
-      })
-      .eq("id", syncRun.id);
+    await db
+      .prepare(
+        `UPDATE sync_runs SET
+           status = 'completed', records_fetched = ?2, records_upserted = ?3, finished_at = ?4
+         WHERE id = ?1`
+      )
+      .bind(syncRunId, result.recordsFetched, insertedCount, new Date().toISOString())
+      .run();
 
     return NextResponse.json({
       status: "completed",
-      syncRunId: syncRun.id,
+      syncRunId,
       recordsFetched: result.recordsFetched,
       recordsUpserted: insertedCount,
       nextCursor: result.nextCursor ?? null,
     });
   } catch (error) {
-    await supabase
-      .from("sync_runs")
-      .update({
-        status: "failed",
-        error_message: error instanceof Error ? error.message : "Sync failed",
-        finished_at: new Date().toISOString(),
-      })
-      .eq("id", syncRun.id);
+    await db
+      .prepare(
+        `UPDATE sync_runs SET status = 'failed', error_message = ?2, finished_at = ?3 WHERE id = ?1`
+      )
+      .bind(
+        syncRunId,
+        error instanceof Error ? error.message : "Sync failed",
+        new Date().toISOString()
+      )
+      .run();
 
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Sync failed" },

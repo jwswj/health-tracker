@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb } from "@/lib/db";
 import {
   getBiomarkerBySlug,
   getReadingsForBiomarker,
@@ -43,14 +44,12 @@ export default async function BiomarkerDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) notFound();
 
-  const biomarker = await getBiomarkerBySlug(supabase, slug);
+  const db = await getDb();
+  const biomarker = await getBiomarkerBySlug(db, slug);
   const attiaBiomarker = biomarker ? null : getAttiaCriticalBiomarkerBySlug(slug);
   if (!biomarker && !attiaBiomarker) notFound();
   const isVirtualBiomarker = biomarker == null && attiaBiomarker != null;
@@ -65,13 +64,13 @@ export default async function BiomarkerDetailPage({
 
   const [readings, profile] = biomarker
     ? await Promise.all([
-        getReadingsForBiomarker(supabase, user.id, biomarker.id),
-        getUserProfile(supabase, user.id),
+        getReadingsForBiomarker(db, user.id, biomarker.id),
+        getUserProfile(db, user.id),
       ])
     : [[], null];
 
   const ranges = biomarker
-    ? await getReferenceRanges(supabase, biomarker.id, profile?.sex)
+    ? await getReferenceRanges(db, biomarker.id, profile?.sex)
     : [];
 
   const range = ranges[0];

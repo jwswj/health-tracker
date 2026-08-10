@@ -1,47 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { getSupabaseSecretKey, getSupabaseUrl } from "@/lib/supabase/env";
+import { getDb } from "@/lib/db";
+import { createUserWithProfile, findUserByEmail } from "@/lib/auth/account";
+import { hashPassword } from "@/lib/auth/password";
+import { createSession, sessionCookieOptions, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 
 type SignUpPayload = {
   email?: string;
   password?: string;
   fullName?: string;
 };
-
-async function findUserByEmail(
-  adminClient: SupabaseClient,
-  email: string
-) {
-  const normalized = email.trim().toLowerCase();
-  const maxPages = 20;
-  const perPage = 100;
-
-  for (let page = 1; page <= maxPages; page += 1) {
-    const { data, error } = await adminClient.auth.admin.listUsers({
-      page,
-      perPage,
-    });
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    const user = data.users.find((candidate) => {
-      return candidate.email?.toLowerCase() === normalized;
-    });
-
-    if (user) {
-      return user;
-    }
-
-    if (data.users.length < perPage) {
-      break;
-    }
-  }
-
-  return null;
-}
 
 export async function POST(request: NextRequest) {
   const { email, password, fullName } = (await request.json()) as SignUpPayload;
@@ -53,63 +20,33 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const supabaseUrl = getSupabaseUrl();
-  const supabaseSecretKey = getSupabaseSecretKey();
-
-  if (!supabaseUrl || !supabaseSecretKey) {
-    return NextResponse.json(
-      { error: "Server auth is not configured (missing SUPABASE_SECRET_KEY)." },
-      { status: 500 }
-    );
-  }
-
-  const adminClient = createSupabaseClient(supabaseUrl, supabaseSecretKey, {
-    auth: { persistSession: false },
-  });
-
   try {
-    const existing = await findUserByEmail(adminClient, email);
+    const db = await getDb();
 
+    const existing = await findUserByEmail(db, email);
     if (existing) {
-      const shouldConfirm = !existing.email_confirmed_at;
-      const shouldUpdateName = Boolean(
-        fullName && existing.user_metadata?.full_name !== fullName
+      return NextResponse.json(
+        { error: "An account with this email already exists. Try signing in." },
+        { status: 409 }
       );
-
-      if (shouldConfirm || shouldUpdateName) {
-        const { error: updateError } = await adminClient.auth.admin.updateUserById(
-          existing.id,
-          {
-            email_confirm: true,
-            user_metadata: {
-              ...existing.user_metadata,
-              ...(fullName ? { full_name: fullName } : {}),
-            },
-          }
-        );
-
-        if (updateError) {
-          throw new Error(updateError.message);
-        }
-      }
-
-      return NextResponse.json({ userId: existing.id, created: false });
     }
 
-    const { data, error } = await adminClient.auth.admin.createUser({
+    const user = await createUserWithProfile(db, {
       email,
-      password,
-      email_confirm: true,
-      user_metadata: {
-        ...(fullName ? { full_name: fullName } : {}),
-      },
+      passwordHash: await hashPassword(password),
+      fullName: fullName ?? null,
+      emailConfirmed: true,
     });
 
-    if (error || !data.user) {
-      throw new Error(error?.message ?? "Failed to create user");
-    }
+    const session = await createSession(db, user.id);
 
-    return NextResponse.json({ userId: data.user.id, created: true });
+    const response = NextResponse.json({ userId: user.id, created: true });
+    response.cookies.set(
+      SESSION_COOKIE_NAME,
+      session.token,
+      sessionCookieOptions(session.expiresAt)
+    );
+    return response;
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Sign up failed" },
