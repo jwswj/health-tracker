@@ -11,8 +11,11 @@ import type {
   LatestReading,
   Profile,
   ProfileMedication,
+  ProfileSmokingHistory,
+  ProfileSubstanceUse,
   ProfileSurgery,
   ReferenceRangeRow,
+  ScreeningRecord,
   TimelineEvent,
 } from "./types";
 
@@ -27,6 +30,45 @@ function mapMedication(row: Record<string, unknown>): ProfileMedication {
   return {
     ...(row as unknown as ProfileMedication),
     is_current: toBool(row.is_current),
+  };
+}
+
+function mapProfile(row: Record<string, unknown>): Profile {
+  return {
+    ...(row as unknown as Profile),
+    has_cervix:
+      row.has_cervix == null ? null : toBool(row.has_cervix),
+    sexually_active:
+      row.sexually_active == null ? null : toBool(row.sexually_active),
+    ongoing_sti_risk: toBool(row.ongoing_sti_risk),
+    postmenopausal: toBool(row.postmenopausal),
+    diabetes_diagnosed: toBool(row.diabetes_diagnosed),
+    kidney_risk_factors: toBool(row.kidney_risk_factors),
+    high_risk_lung_cancer: toBool(row.high_risk_lung_cancer),
+    skin_cancer_high_risk: toBool(row.skin_cancer_high_risk),
+  };
+}
+
+function mapSmokingHistory(
+  row: Record<string, unknown>
+): ProfileSmokingHistory {
+  return {
+    ...(row as unknown as ProfileSmokingHistory),
+    is_current: toBool(row.is_current),
+  };
+}
+
+function mapSubstanceUse(row: Record<string, unknown>): ProfileSubstanceUse {
+  return {
+    ...(row as unknown as ProfileSubstanceUse),
+    is_current: toBool(row.is_current),
+  };
+}
+
+function mapScreeningRecord(row: Record<string, unknown>): ScreeningRecord {
+  return {
+    ...(row as unknown as ScreeningRecord),
+    metadata: parseJsonColumn<Record<string, unknown>>(row.metadata, {}),
   };
 }
 
@@ -170,10 +212,11 @@ export async function getUserProfile(
   db: D1Database,
   userId: string
 ): Promise<Profile | null> {
-  return db
+  const row = await db
     .prepare("SELECT * FROM profiles WHERE id = ?1")
     .bind(userId)
-    .first<Profile>();
+    .first<Record<string, unknown>>();
+  return row ? mapProfile(row) : null;
 }
 
 export async function getTimelineEvents(
@@ -213,6 +256,47 @@ export async function getUserMedications(
     .bind(userId)
     .all<Record<string, unknown>>();
   return (results ?? []).map(mapMedication);
+}
+
+export async function getUserSmokingHistory(
+  db: D1Database,
+  userId: string
+): Promise<ProfileSmokingHistory[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT * FROM profile_smoking_history WHERE user_id = ?1 ORDER BY started_on DESC"
+    )
+    .bind(userId)
+    .all<Record<string, unknown>>();
+  return (results ?? []).map(mapSmokingHistory);
+}
+
+export async function getUserSubstanceUse(
+  db: D1Database,
+  userId: string
+): Promise<ProfileSubstanceUse[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM profile_substance_use
+       WHERE user_id = ?1
+       ORDER BY started_on IS NULL, started_on DESC`
+    )
+    .bind(userId)
+    .all<Record<string, unknown>>();
+  return (results ?? []).map(mapSubstanceUse);
+}
+
+export async function getScreeningRecords(
+  db: D1Database,
+  userId: string
+): Promise<ScreeningRecord[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT * FROM screening_records WHERE user_id = ?1 ORDER BY completed_at DESC"
+    )
+    .bind(userId)
+    .all<Record<string, unknown>>();
+  return (results ?? []).map(mapScreeningRecord);
 }
 
 export async function getUserDocuments(

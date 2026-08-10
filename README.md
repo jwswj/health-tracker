@@ -11,6 +11,8 @@ A personal and family health tracking dashboard focused on longevity and prevent
 - **Document management** -- store and organise lab reports, medical documents, and DICOM imaging files
 - **Family sharing** -- household model with admin-managed, per-member access control so family members can share data
 - **Retest scheduling** -- automatic retest recommendations based on biomarker intervals and urgency
+- **Global preventive screening checklist** -- age/sex/risk-based schedule with completion tracking and reminders
+- **Functional performance tracking** -- cardiorespiratory, body composition, sleep/recovery, and strength/stability metrics
 - **Health data connectors** -- OAuth-based linking to external health data providers
 
 ## Tech stack
@@ -141,6 +143,9 @@ The D1 database and R2 bucket are attached as bindings in `wrangler.jsonc`
 | `pnpm db:schema:local` / `db:schema:remote` | Apply `db/schema.sql` to D1 |
 | `pnpm db:seed:local` / `db:seed:remote` | Seed biomarker types + reference ranges |
 | `pnpm migrate:from-supabase` | Export a Supabase project into D1/R2 import files |
+
+Seed commands are for bootstrapping a fresh database. For an existing environment,
+apply incremental files in `db/migrations/` with `wrangler d1 execute --file`.
 
 ## Project structure
 
