@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb } from "@/lib/db";
 import {
   getLatestHealthSummary,
   getLatestReadings,
@@ -10,10 +11,7 @@ import { HealthSummaryCard } from "@/components/health-summary-card";
 import type { HealthSummaryContent } from "@/lib/types";
 
 export default async function AiSummaryPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   let readings: Awaited<ReturnType<typeof getLatestReadings>> = [];
   let cachedSummary: HealthSummaryContent | null = null;
@@ -21,12 +19,13 @@ export default async function AiSummaryPage() {
 
   if (user) {
     try {
-      readings = await getLatestReadings(supabase, user.id);
+      const db = await getDb();
+      readings = await getLatestReadings(db, user.id);
 
       if (readings.length > 0) {
         const [latestSummary, profile] = await Promise.all([
-          getLatestHealthSummary(supabase, user.id).catch(() => null),
-          getUserProfile(supabase, user.id).catch(() => null),
+          getLatestHealthSummary(db, user.id).catch(() => null),
+          getUserProfile(db, user.id).catch(() => null),
         ]);
 
         const fingerprint = computeHealthSummaryFingerprint(

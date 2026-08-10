@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getCategoryBySlug } from "@/lib/categories";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb } from "@/lib/db";
 import { getLatestReadings, getAllReadingsForUser } from "@/lib/queries";
 import { classifyBiomarker } from "@/lib/classification";
 import { BiomarkerStatusBadge } from "@/components/biomarker-status-badge";
@@ -21,18 +22,16 @@ export default async function CategoryPage({
     notFound();
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   let readings: Awaited<ReturnType<typeof getLatestReadings>> = [];
   let allReadings: Awaited<ReturnType<typeof getAllReadingsForUser>> = [];
   if (user) {
     try {
+      const db = await getDb();
       const [all, allR] = await Promise.all([
-        getLatestReadings(supabase, user.id),
-        getAllReadingsForUser(supabase, user.id),
+        getLatestReadings(db, user.id),
+        getAllReadingsForUser(db, user.id),
       ]);
       readings = all.filter((r) => r.category === slug);
       allReadings = allR;
