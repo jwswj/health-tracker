@@ -3,6 +3,15 @@ export type Profile = {
   full_name: string | null;
   date_of_birth: string | null;
   sex: "male" | "female" | "other" | null;
+  has_cervix: boolean | null;
+  sexually_active: boolean | null;
+  ongoing_sti_risk: boolean;
+  postmenopausal: boolean;
+  prostate_cancer_risk: "average" | "moderate" | "high";
+  diabetes_diagnosed: boolean;
+  kidney_risk_factors: boolean;
+  high_risk_lung_cancer: boolean;
+  skin_cancer_high_risk: boolean;
   background_free_text: string | null;
   background_ai_summary: string | null;
   background_last_parsed_at: string | null;
@@ -172,6 +181,69 @@ export type ProfileSurgery = {
 };
 
 export type MedicationRecommendationSource = "clinician" | "self" | "unknown";
+
+export type SmokingProductType =
+  | "cigarettes"
+  | "nicotine_pouches"
+  | "marijuana";
+
+export type ProfileSmokingHistory = {
+  id: string;
+  user_id: string;
+  product_type: SmokingProductType;
+  started_on: string;
+  ended_on: string | null;
+  is_current: boolean;
+  units_per_day: number | null;
+  unit_label: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SubstanceType =
+  | "alcohol"
+  | "cocaine"
+  | "mdma"
+  | "ketamine"
+  | "psychedelics"
+  | "peptides";
+
+export type SubstanceUsageStatus =
+  | "never"
+  | "former"
+  | "current"
+  | "occasional";
+
+export type ProfileSubstanceUse = {
+  id: string;
+  user_id: string;
+  substance: SubstanceType;
+  usage_status: SubstanceUsageStatus;
+  frequency: string | null;
+  started_on: string | null;
+  ended_on: string | null;
+  is_current: boolean;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ScreeningRecord = {
+  id: string;
+  user_id: string;
+  screening_slug: string;
+  screening_name: string;
+  completed_at: string;
+  outcome: string | null;
+  notes: string | null;
+  result_value: number | null;
+  result_unit: string | null;
+  source: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
 
 export type ProfileMedication = {
   id: string;

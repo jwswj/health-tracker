@@ -65,6 +65,18 @@ describe("mapBiomarkerName", () => {
     expect(mapBiomarkerName("Antinuclear antibody")).toBe("ana");
   });
 
+  it("maps functional performance and wearable names", () => {
+    expect(mapBiomarkerName("VO2 max")).toBe("vo2-max");
+    expect(mapBiomarkerName("Resting HR")).toBe("resting-heart-rate");
+    expect(mapBiomarkerName("HRV (RMSSD)")).toBe("hrv-rmssd");
+    expect(mapBiomarkerName("Lean Mass")).toBe("lean-mass");
+    expect(mapBiomarkerName("Body fat %")).toBe("body-fat-percentage");
+    expect(mapBiomarkerName("Sleep efficiency")).toBe("sleep-efficiency");
+    expect(mapBiomarkerName("WASO")).toBe("waso-minutes");
+    expect(mapBiomarkerName("Grip strength")).toBe("grip-strength");
+    expect(mapBiomarkerName("Sit to stand")).toBe("sit-to-stand-reps");
+  });
+
   it("is case-insensitive", () => {
     expect(mapBiomarkerName("HAEMOGLOBIN")).toBe("haemoglobin");
     expect(mapBiomarkerName("hba1c")).toBe("hba1c");

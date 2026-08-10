@@ -11,6 +11,10 @@ import {
   FlaskConical,
   Flame,
   Sun,
+  HeartPulse,
+  Dna,
+  MoonStar,
+  Dumbbell,
   type LucideIcon,
 } from "lucide-react";
 
@@ -131,6 +135,38 @@ export const categories: BiomarkerCategory[] = [
     description: "Essential vitamin levels for overall health and function.",
     icon: Sun,
     color: "text-yellow-500",
+  },
+  {
+    slug: "cardiorespiratory-fitness",
+    name: "Cardiorespiratory Fitness",
+    description:
+      "Performance and recovery markers including VO2 max, thresholds, heart rate, and HRV.",
+    icon: HeartPulse,
+    color: "text-rose-700",
+  },
+  {
+    slug: "body-composition",
+    name: "Body Composition",
+    description:
+      "DEXA-derived lean/fat compartments, visceral adiposity, and bone density markers.",
+    icon: Dna,
+    color: "text-emerald-700",
+  },
+  {
+    slug: "sleep-recovery",
+    name: "Sleep & Recovery",
+    description:
+      "Sleep architecture and overnight recovery signals from wearables.",
+    icon: MoonStar,
+    color: "text-indigo-600",
+  },
+  {
+    slug: "strength-stability",
+    name: "Strength & Stability",
+    description:
+      "Functional strength and balance tests linked to resilience and healthy aging.",
+    icon: Dumbbell,
+    color: "text-amber-700",
   },
 ];
 

@@ -1,7 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
-// Note: keep this module dependency-free (types only) — it is imported by
-// src/middleware.ts, which runs in the edge middleware bundle.
+// Keep this module dependency-free (types only) so session primitives remain
+// usable from every server runtime.
 export const SESSION_COOKIE_NAME = "session";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days

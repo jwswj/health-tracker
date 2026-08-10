@@ -1,9 +1,20 @@
 import { SidebarNav } from "@/components/sidebar-nav";
 import { Header } from "@/components/header";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getAuthRedirect } from "@/lib/auth/routing";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default async function AppLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const user = await getCurrentUser();
+  const destination = getAuthRedirect("app", user);
+  if (destination) redirect(destination);
+
   return (
     <div className="flex h-screen overflow-hidden">
       <SidebarNav />
