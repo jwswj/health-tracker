@@ -9,7 +9,7 @@ A personal and family health tracking dashboard focused on longevity and prevent
 - **AI health summaries** -- generate an AI overview of your biomarker profile with per-biomarker assessments and recommendations
 - **Medical timeline** -- chronological history of doctor visits, surgeries, medications, lab reports, and imaging
 - **Document management** -- store and organise lab reports, medical documents, and DICOM imaging files
-- **Family sharing** -- household model with admin-managed access and row-level security so family members can share data
+- **Family sharing** -- household model with admin-managed, per-member access control so family members can share data
 - **Retest scheduling** -- automatic retest recommendations based on biomarker intervals and urgency
 - **Health data connectors** -- OAuth-based linking to external health data providers
 
@@ -21,9 +21,9 @@ A personal and family health tracking dashboard focused on longevity and prevent
 | Language | TypeScript 5 |
 | UI | React 19, Tailwind CSS 4, Radix UI |
 | Charts | Visx, D3.js |
-| Database | Supabase (PostgreSQL) |
-| Auth | Supabase Auth (email/password + Google OAuth) |
-| Storage | Supabase Storage |
+| Database | Cloudflare D1 (SQLite) |
+| Auth | D1-backed sessions (email/password + Google OAuth) |
+| Storage | Cloudflare R2 |
 | AI | OpenAI API |
 | Hosting | Cloudflare Workers via [@opennextjs/cloudflare](https://opennext.js.org/cloudflare) |
 | Testing | Vitest, Testing Library |
@@ -39,7 +39,7 @@ A personal and family health tracking dashboard focused on longevity and prevent
 
 - [Node.js](https://nodejs.org/) 20+
 - [pnpm](https://pnpm.io/)
-- A [Supabase](https://supabase.com/) project
+- A [Cloudflare](https://dash.cloudflare.com/) account (D1 + R2)
 - An [OpenAI](https://platform.openai.com/) API key
 
 ### 1. Install dependencies
@@ -58,35 +58,35 @@ Edit `.env.local` with your credentials:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Your Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Supabase publishable (anon) key |
-| `SUPABASE_SECRET_KEY` | No | Supabase service role key for admin operations |
 | `OPENAI_API_KEY` | Yes | OpenAI API key for extraction and summaries |
+| `GOOGLE_CLIENT_ID` | No | Google OAuth client ID (enables Google sign-in) |
+| `GOOGLE_CLIENT_SECRET` | No | Google OAuth client secret |
 | `OPENAI_EXTRACTION_MODEL` | No | Model for PDF extraction (default: `gpt-5-mini`) |
 | `OPENAI_ASSESSMENT_MODEL` | No | Model for biomarker assessments (default: `gpt-5-mini`) |
 | `OPENAI_INTAKE_MODEL` | No | Model for timeline intake (default: `gpt-5-mini`) |
 
-### 3. Set up Supabase
+### 3. Set up Cloudflare (D1 + R2)
+
+Provision the database and bucket with Terraform (see [infra/README.md](./infra/README.md)),
+copy the `d1_database_id` output into `wrangler.jsonc`, then apply the schema
+and seed data:
 
 ```bash
-# Log in and link to your remote project
-pnpm dlx supabase login
-pnpm dlx supabase link --project-ref <your-project-ref>
-
-# Apply database migrations
-pnpm dlx supabase db push
-
-# Verify everything is wired up
-pnpm supabase:doctor
+pnpm db:schema:local   # or db:schema:remote for the production database
+pnpm db:seed:local     # or db:seed:remote
 ```
 
-See [SUPABASE_SETUP.md](./SUPABASE_SETUP.md) for a more detailed setup guide.
+Migrating an existing Supabase project? Follow [MIGRATION.md](./MIGRATION.md).
 
 ### 4. Run the development server
 
 ```bash
-pnpm dev
+pnpm preview
 ```
+
+This builds with OpenNext and runs the app in the Workers runtime with local
+D1/R2 bindings. (`pnpm dev` still works for pure UI work, but database and
+storage features need the Workers runtime.)
 
 Open [http://localhost:3000](http://localhost:3000) to view the app.
 
@@ -115,14 +115,16 @@ pnpm preview
 - `.dev.vars` -- local dev environment overrides for Workers
 - `public/_headers` -- static asset cache headers
 
-Environment variables (Supabase, OpenAI) need to be set as secrets on the Worker:
+Environment variables (OpenAI, Google OAuth) need to be set as secrets on the Worker:
 
 ```bash
-npx wrangler secret put NEXT_PUBLIC_SUPABASE_URL
-npx wrangler secret put NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-npx wrangler secret put SUPABASE_SECRET_KEY
 npx wrangler secret put OPENAI_API_KEY
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
 ```
+
+The D1 database and R2 bucket are attached as bindings in `wrangler.jsonc`
+(no connection strings or keys needed).
 
 ## Scripts
 
@@ -136,10 +138,9 @@ npx wrangler secret put OPENAI_API_KEY
 | `pnpm lint` | Run ESLint |
 | `pnpm test` | Run tests in watch mode |
 | `pnpm test:run` | Run tests once |
-| `pnpm supabase:start` | Start local Supabase |
-| `pnpm supabase:stop` | Stop local Supabase |
-| `pnpm supabase:status` | Check local Supabase status |
-| `pnpm supabase:doctor` | Verify Supabase setup |
+| `pnpm db:schema:local` / `db:schema:remote` | Apply `db/schema.sql` to D1 |
+| `pnpm db:seed:local` / `db:seed:remote` | Seed biomarker types + reference ranges |
+| `pnpm migrate:from-supabase` | Export a Supabase project into D1/R2 import files |
 
 ## Project structure
 
@@ -159,15 +160,18 @@ src/
 │   ├── ui/                 # Reusable UI primitives
 │   └── timeline/           # Timeline components
 └── lib/
-    ├── supabase/           # Supabase client and server helpers
+    ├── auth/               # Session auth (passwords, sessions, Google OAuth)
     ├── connectors/         # Health data connector adapters
+    ├── db.ts               # D1 database access helper
+    ├── storage.ts          # R2 document storage helpers
     ├── queries.ts          # Database query functions
     ├── types.ts            # TypeScript type definitions
     ├── classification.ts   # Biomarker classification logic
     └── openai-*.ts         # OpenAI integration modules
 
-supabase/
-├── migrations/             # Database migrations
-├── config.toml             # Local Supabase config
-└── seed.sql                # Seed data
+db/
+├── schema.sql              # D1 (SQLite) schema
+└── seed.sql                # Seed data (biomarker types, reference ranges)
+
+infra/                      # Terraform for the D1 database + R2 bucket
 ```
