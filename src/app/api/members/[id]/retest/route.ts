@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso } from "@/lib/db";
 import { canAccessMember } from "@/lib/member-access";
 import { getLatestReadings } from "@/lib/queries";
 import { evaluateRetestRule } from "@/lib/retest-evaluator";
@@ -9,36 +10,38 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id: memberId } = await context.params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const canAccess = await canAccessMember(supabase, user.id, memberId);
+  const db = await getDb();
+  const canAccess = await canAccessMember(db, user.id, memberId);
   if (!canAccess) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const [latestReadings, retestRulesResponse] = await Promise.all([
-    getLatestReadings(supabase, memberId),
-    supabase
-      .from("retest_rules")
-      .select("biomarker_type_id, interval_days, due_soon_window_days, reason")
-      .eq("user_id", memberId)
-      .eq("active", true),
+  const [latestReadings, retestRules] = await Promise.all([
+    getLatestReadings(db, memberId),
+    db
+      .prepare(
+        `SELECT biomarker_type_id, interval_days, due_soon_window_days, reason
+         FROM retest_rules
+         WHERE user_id = ?1 AND active = 1`
+      )
+      .bind(memberId)
+      .all<{
+        biomarker_type_id: string;
+        interval_days: number;
+        due_soon_window_days: number;
+        reason: string | null;
+      }>(),
   ]);
-
-  if (retestRulesResponse.error) {
-    return NextResponse.json({ error: retestRulesResponse.error.message }, { status: 500 });
-  }
 
   const now = new Date();
   const rulesByBiomarker = new Map(
-    (retestRulesResponse.data ?? []).map((rule) => [rule.biomarker_type_id, rule])
+    (retestRules.results ?? []).map((rule) => [rule.biomarker_type_id, rule])
   );
 
   const recommendations = latestReadings.map((reading) => {
@@ -65,10 +68,38 @@ export async function GET(
   });
 
   if (recommendations.length > 0) {
-    await supabase.from("retest_recommendations").upsert(recommendations, {
-      onConflict: "user_id,biomarker_type_id",
-      ignoreDuplicates: false,
-    });
+    const createdAt = nowIso();
+    await db.batch(
+      recommendations.map((rec) =>
+        db
+          .prepare(
+            `INSERT INTO retest_recommendations (
+               id, user_id, biomarker_type_id, latest_reading_id, due_at,
+               status, days_until_due, reason, last_evaluated_at, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)
+             ON CONFLICT (user_id, biomarker_type_id) DO UPDATE SET
+               latest_reading_id = excluded.latest_reading_id,
+               due_at = excluded.due_at,
+               status = excluded.status,
+               days_until_due = excluded.days_until_due,
+               reason = excluded.reason,
+               last_evaluated_at = excluded.last_evaluated_at,
+               updated_at = excluded.updated_at`
+          )
+          .bind(
+            newId(),
+            rec.user_id,
+            rec.biomarker_type_id,
+            rec.latest_reading_id,
+            rec.due_at,
+            rec.status,
+            rec.days_until_due,
+            rec.reason,
+            rec.last_evaluated_at,
+            createdAt
+          )
+      )
+    );
   }
 
   return NextResponse.json({

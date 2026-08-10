@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso } from "@/lib/db";
+import { getDocumentById } from "@/lib/queries";
 import { extractBiomarkersFromText } from "@/lib/openai-extractor";
 import { mapBiomarkerName } from "@/lib/biomarker-mapper";
 import { canManageMember } from "@/lib/member-access";
@@ -24,10 +26,7 @@ function summarizeFallback(
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -50,8 +49,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const db = await getDb();
+
   const targetUserId = memberId ?? user.id;
-  const canManage = await canManageMember(supabase, user.id, targetUserId);
+  const canManage = await canManageMember(db, user.id, targetUserId);
   if (!canManage) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -75,32 +76,41 @@ export async function POST(request: NextRequest) {
   }
 
   // Insert document
-  const { data: document, error: dbError } = await supabase
-    .from("documents")
-    .insert({
-      user_id: targetUserId,
-      file_name: aiTitle,
-      file_type: "text",
-      storage_path: null,
-      content: normalizedContent,
-      document_category: category,
-      file_size_bytes: new TextEncoder().encode(content).length,
-      processing_status: isLabReport ? "pending" : "completed",
-      metadata: {
-        uploaded_by: user.id,
-        ai_summary: aiSummary,
-        summary_source: summarySource,
-      },
-    })
-    .select()
-    .single();
+  const documentId = newId();
 
-  if (dbError) {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO documents (
+           id, user_id, file_name, file_type, storage_path, content,
+           document_category, file_size_bytes, processing_status, metadata,
+           created_at, updated_at
+         ) VALUES (?1, ?2, ?3, 'text', NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?9)`
+      )
+      .bind(
+        documentId,
+        targetUserId,
+        aiTitle,
+        normalizedContent,
+        category,
+        new TextEncoder().encode(content).length,
+        isLabReport ? "pending" : "completed",
+        JSON.stringify({
+          uploaded_by: user.id,
+          ai_summary: aiSummary,
+          summary_source: summarySource,
+        }),
+        nowIso()
+      )
+      .run();
+  } catch (error) {
     return NextResponse.json(
-      { error: `Database error: ${dbError.message}` },
+      { error: `Database error: ${error instanceof Error ? error.message : "unknown error"}` },
       { status: 500 }
     );
   }
+
+  const document = await getDocumentById(db, documentId);
 
   // Medical reports don't need extraction — just store them
   if (!isLabReport) {
@@ -109,10 +119,10 @@ export async function POST(request: NextRequest) {
 
   // Lab reports: run biomarker extraction
   try {
-    await supabase
-      .from("documents")
-      .update({ processing_status: "processing" })
-      .eq("id", document.id);
+    await db
+      .prepare("UPDATE documents SET processing_status = 'processing' WHERE id = ?1")
+      .bind(documentId)
+      .run();
 
     const extraction = await extractBiomarkersFromText(normalizedContent);
 
@@ -121,56 +131,73 @@ export async function POST(request: NextRequest) {
       matched_slug: mapBiomarkerName(r.name),
     }));
 
-    const { data: extractionRecord, error: extractionError } = await supabase
-      .from("document_extractions")
-      .insert({
-        document_id: document.id,
-        user_id: targetUserId,
-        raw_response: extraction.rawEvidence,
-        extracted_biomarkers: mappedResults,
-        model_used: process.env.OPENAI_EXTRACTION_MODEL ?? "gpt-4.1-mini",
-        confidence_score: extraction.confidence,
-        status: extraction.requiresReview ? "partial" : "pending",
-      })
-      .select()
-      .single();
+    const extractionId = newId();
 
-    if (extractionError) {
-      throw new Error(`Save extraction failed: ${extractionError.message}`);
-    }
+    await db
+      .prepare(
+        `INSERT INTO document_extractions (
+           id, document_id, user_id, raw_response, extracted_biomarkers,
+           model_used, confidence_score, status, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`
+      )
+      .bind(
+        extractionId,
+        documentId,
+        targetUserId,
+        JSON.stringify(extraction.rawEvidence),
+        JSON.stringify(mappedResults),
+        process.env.OPENAI_EXTRACTION_MODEL ?? "gpt-4.1-mini",
+        extraction.confidence,
+        extraction.requiresReview ? "partial" : "pending",
+        nowIso()
+      )
+      .run();
 
-    await supabase
-      .from("documents")
-      .update({ processing_status: "completed" })
-      .eq("id", document.id);
+    await db.batch([
+      db
+        .prepare("UPDATE documents SET processing_status = 'completed' WHERE id = ?1")
+        .bind(documentId),
+      db
+        .prepare(
+          `INSERT INTO ingestion_jobs (id, user_id, document_id, job_type, status, payload, result, completed_at, created_at, available_at)
+           VALUES (?1, ?2, ?3, 'document_extract', 'completed', ?4, ?5, ?6, ?6, ?6)`
+        )
+        .bind(
+          newId(),
+          targetUserId,
+          documentId,
+          JSON.stringify({ documentId }),
+          JSON.stringify({
+            extractionId,
+            requiresReview: extraction.requiresReview,
+            confidence: extraction.confidence,
+          }),
+          nowIso()
+        ),
+    ]);
 
-    await supabase.from("ingestion_jobs").insert({
-      user_id: targetUserId,
-      document_id: document.id,
-      job_type: "document_extract",
-      status: "completed",
-      payload: { documentId: document.id },
-      result: {
-        extractionId: extractionRecord.id,
-        requiresReview: extraction.requiresReview,
-        confidence: extraction.confidence,
-      },
-      completed_at: new Date().toISOString(),
-    });
+    const extractionRecord = await db
+      .prepare("SELECT * FROM document_extractions WHERE id = ?1")
+      .bind(extractionId)
+      .first<Record<string, unknown>>();
 
     return NextResponse.json({
       document,
-      extraction: extractionRecord,
+      extraction: extractionRecord
+        ? {
+            ...extractionRecord,
+            raw_response: extraction.rawEvidence,
+            extracted_biomarkers: mappedResults,
+          }
+        : null,
     });
   } catch (error) {
-    await supabase
-      .from("documents")
-      .update({
-        processing_status: "failed",
-        processing_error:
-          error instanceof Error ? error.message : "Unknown error",
-      })
-      .eq("id", document.id);
+    await db
+      .prepare(
+        "UPDATE documents SET processing_status = 'failed', processing_error = ?1 WHERE id = ?2"
+      )
+      .bind(error instanceof Error ? error.message : "Unknown error", documentId)
+      .run();
 
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Extraction failed" },

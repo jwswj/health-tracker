@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso, parseJsonColumn } from "@/lib/db";
+import { getTimelineEvents } from "@/lib/queries";
 import type { TimelineEvent, TimelineEventType } from "@/lib/types";
 
 const VALID_EVENT_TYPES: TimelineEventType[] = [
@@ -14,29 +16,23 @@ const VALID_EVENT_TYPES: TimelineEventType[] = [
 ];
 
 export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data, error } = await supabase
-    .from("timeline_events")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("event_date", { ascending: false });
+  const db = await getDb();
 
-  if (error) {
+  try {
+    const events = await getTimelineEvents(db, user.id);
+    return NextResponse.json(events);
+  } catch (error) {
     return NextResponse.json(
-      { error: error.message },
+      { error: error instanceof Error ? error.message : "Failed to load events" },
       { status: 500 }
     );
   }
-
-  return NextResponse.json(data as TimelineEvent[]);
 }
 
 type CreatePayload = {
@@ -53,10 +49,7 @@ type CreatePayload = {
 };
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -78,31 +71,52 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data, error } = await supabase
-    .from("timeline_events")
-    .insert({
-      user_id: user.id,
-      event_type: payload.eventType,
-      title: payload.title.trim(),
-      event_date: payload.eventDate,
-      end_date: payload.endDate || null,
-      provider_name: payload.providerName?.trim() || null,
-      provider_specialty: payload.providerSpecialty?.trim() || null,
-      facility: payload.facility?.trim() || null,
-      description: payload.description?.trim() || null,
-      outcome: payload.outcome?.trim() || null,
-      document_id: payload.documentId || null,
-      source: "manual",
-    })
-    .select()
-    .single();
+  const db = await getDb();
+  const eventId = newId();
 
-  if (error) {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO timeline_events (
+           id, user_id, event_type, title, event_date, end_date,
+           provider_name, provider_specialty, facility, description,
+           outcome, document_id, source, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'manual', ?13, ?13)`
+      )
+      .bind(
+        eventId,
+        user.id,
+        payload.eventType,
+        payload.title.trim(),
+        payload.eventDate,
+        payload.endDate || null,
+        payload.providerName?.trim() || null,
+        payload.providerSpecialty?.trim() || null,
+        payload.facility?.trim() || null,
+        payload.description?.trim() || null,
+        payload.outcome?.trim() || null,
+        payload.documentId || null,
+        nowIso()
+      )
+      .run();
+  } catch (error) {
     return NextResponse.json(
-      { error: error.message },
+      { error: error instanceof Error ? error.message : "Failed to create event" },
       { status: 500 }
     );
   }
 
-  return NextResponse.json(data as TimelineEvent, { status: 201 });
+  const row = await db
+    .prepare("SELECT * FROM timeline_events WHERE id = ?1")
+    .bind(eventId)
+    .first<Record<string, unknown>>();
+
+  const event = row
+    ? ({
+        ...row,
+        metadata: parseJsonColumn<Record<string, unknown>>(row.metadata, {}),
+      } as TimelineEvent)
+    : null;
+
+  return NextResponse.json(event, { status: 201 });
 }

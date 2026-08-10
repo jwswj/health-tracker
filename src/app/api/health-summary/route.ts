@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso } from "@/lib/db";
 import {
   getLatestReadings,
   getLatestHealthSummary,
@@ -28,18 +29,17 @@ function calculateAge(dateOfBirth: string | null | undefined) {
 }
 
 export async function POST() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const db = await getDb();
+
   const [readings, profile] = await Promise.all([
-    getLatestReadings(supabase, user.id),
-    getUserProfile(supabase, user.id),
+    getLatestReadings(db, user.id),
+    getUserProfile(db, user.id),
   ]);
 
   if (readings.length === 0) {
@@ -52,7 +52,7 @@ export async function POST() {
   );
 
   // Check if we already have a summary with this fingerprint
-  const existing = await getLatestHealthSummary(supabase, user.id);
+  const existing = await getLatestHealthSummary(db, user.id);
   if (existing && existing.input_fingerprint === fingerprint) {
     return NextResponse.json({
       summary: existing.summary_content as HealthSummaryContent,
@@ -87,16 +87,22 @@ export async function POST() {
     });
 
     // Store in DB
-    const { error: insertError } = await supabase
-      .from("health_summaries")
-      .insert({
-        user_id: user.id,
-        input_fingerprint: fingerprint,
-        summary_content: result.content,
-        model_used: result.model,
-      });
-
-    if (insertError) {
+    try {
+      await db
+        .prepare(
+          `INSERT INTO health_summaries (id, user_id, input_fingerprint, summary_content, model_used, generated_at, created_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)`
+        )
+        .bind(
+          newId(),
+          user.id,
+          fingerprint,
+          JSON.stringify(result.content),
+          result.model,
+          nowIso()
+        )
+        .run();
+    } catch (insertError) {
       console.error("Failed to store health summary:", insertError);
     }
 

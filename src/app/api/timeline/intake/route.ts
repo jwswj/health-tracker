@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso } from "@/lib/db";
 import { parseTimelineIntake } from "@/lib/openai-timeline-intake";
 import { normalizeDateWithFallback } from "@/lib/date-utils";
 
@@ -27,10 +28,7 @@ function isSurgeryLikeEvent(event: { eventType: string; title: string; descripti
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -93,12 +91,41 @@ export async function POST(request: NextRequest) {
       .filter((event) => event.title.length > 0);
 
     if (normalizedEvents.length > 0) {
-      const { error: insertError } = await supabase
-        .from("timeline_events")
-        .insert(normalizedEvents);
+      const db = await getDb();
+      const now = nowIso();
 
-      if (insertError) {
-        throw new Error(`Failed to save events: ${insertError.message}`);
+      try {
+        await db.batch(
+          normalizedEvents.map((event) =>
+            db
+              .prepare(
+                `INSERT INTO timeline_events (
+                   id, user_id, event_type, title, event_date, end_date,
+                   provider_name, provider_specialty, facility, description,
+                   outcome, source, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)`
+              )
+              .bind(
+                newId(),
+                event.user_id,
+                event.event_type,
+                event.title,
+                event.event_date,
+                event.end_date,
+                event.provider_name,
+                event.provider_specialty,
+                event.facility,
+                event.description,
+                event.outcome,
+                event.source,
+                now
+              )
+          )
+        );
+      } catch (insertError) {
+        throw new Error(
+          `Failed to save events: ${insertError instanceof Error ? insertError.message : "unknown error"}`
+        );
       }
     }
 

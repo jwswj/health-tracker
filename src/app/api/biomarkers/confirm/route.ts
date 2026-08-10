@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb, newId, nowIso } from "@/lib/db";
 import { canManageMember } from "@/lib/member-access";
 import { mapBiomarkerName } from "@/lib/biomarker-mapper";
-import { getSupabaseSecretKey, getSupabaseUrl } from "@/lib/supabase/env";
 
 type ConfirmPayload = {
   extractionId: string;
@@ -33,11 +32,21 @@ function titleFromSlug(slug: string) {
     .join(" ");
 }
 
+async function lookupTypeIds(
+  db: Awaited<ReturnType<typeof getDb>>,
+  slugs: string[]
+): Promise<Map<string, string>> {
+  if (slugs.length === 0) return new Map();
+  const placeholders = slugs.map((_, i) => `?${i + 1}`).join(", ");
+  const { results } = await db
+    .prepare(`SELECT id, slug FROM biomarker_types WHERE slug IN (${placeholders})`)
+    .bind(...slugs)
+    .all<{ id: string; slug: string }>();
+  return new Map((results ?? []).map((t) => [t.slug, t.id]));
+}
+
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -75,102 +84,76 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Get extraction record with linked document file_type
-  const { data: extraction, error: extError } = await supabase
-    .from("document_extractions")
-    .select("*, documents(id, file_type)")
-    .eq("id", extractionId)
-    .single();
+  const db = await getDb();
 
-  if (extError || !extraction) {
+  // Get extraction record with linked document file_type
+  const extraction = await db
+    .prepare(
+      `SELECT de.*, d.file_type AS document_file_type
+       FROM document_extractions de
+       LEFT JOIN documents d ON d.id = de.document_id
+       WHERE de.id = ?1`
+    )
+    .bind(extractionId)
+    .first<{
+      id: string;
+      user_id: string;
+      document_id: string;
+      document_file_type: string | null;
+    }>();
+
+  if (!extraction) {
     return NextResponse.json(
       { error: "Extraction not found" },
       { status: 404 }
     );
   }
 
-  const canManage = await canManageMember(supabase, user.id, extraction.user_id);
+  const canManage = await canManageMember(db, user.id, extraction.user_id);
   if (!canManage) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   // Look up biomarker type IDs by slug
   const slugs = Array.from(new Set(normalizedBiomarkers.map((b) => b.slug)));
-  const { data: types, error: typesError } = await supabase
-    .from("biomarker_types")
-    .select("id, slug")
-    .in("slug", slugs);
-
-  if (typesError) {
-    return NextResponse.json(
-      { error: `Failed to look up biomarker types: ${typesError.message}` },
-      { status: 500 }
-    );
-  }
-
-  let slugToId = new Map(types?.map((t) => [t.slug, t.id]) ?? []);
+  let slugToId = await lookupTypeIds(db, slugs);
   const missingSlugs = slugs.filter((slug) => !slugToId.has(slug));
 
   if (missingSlugs.length > 0) {
-    const supabaseUrl = getSupabaseUrl();
-    const supabaseSecretKey = getSupabaseSecretKey();
+    const now = nowIso();
 
-    if (!supabaseUrl || !supabaseSecretKey) {
+    try {
+      await db.batch(
+        missingSlugs.map((slug) => {
+          const sample = normalizedBiomarkers.find((biomarker) => biomarker.slug === slug);
+          const fallbackName = titleFromSlug(slug);
+          const name = sample?.test_name?.trim() || fallbackName;
+          const unit = sample?.unit?.trim() || "";
+
+          return db
+            .prepare(
+              `INSERT INTO biomarker_types (id, name, slug, category, default_unit, description, retest_interval_days, created_at)
+               VALUES (?1, ?2, ?3, 'custom', ?4, 'User-added biomarker type from report review', 180, ?5)
+               ON CONFLICT (slug) DO UPDATE SET
+                 name = excluded.name,
+                 default_unit = excluded.default_unit`
+            )
+            .bind(newId(), name, slug, unit, now);
+        })
+      );
+    } catch (error) {
       return NextResponse.json(
-        { error: "Server auth is not configured for creating new biomarker types." },
+        { error: `Failed to create biomarker types: ${error instanceof Error ? error.message : "unknown error"}` },
         { status: 500 }
       );
     }
 
-    const adminClient = createSupabaseAdminClient(supabaseUrl, supabaseSecretKey, {
-      auth: { persistSession: false },
-    });
-
-    const rows = missingSlugs.map((slug) => {
-      const sample = normalizedBiomarkers.find((biomarker) => biomarker.slug === slug);
-      const fallbackName = titleFromSlug(slug);
-      const name = sample?.test_name?.trim() || fallbackName;
-      const unit = sample?.unit?.trim() || "";
-
-      return {
-        name,
-        slug,
-        category: "custom",
-        default_unit: unit,
-        description: "User-added biomarker type from report review",
-        retest_interval_days: 180,
-      };
-    });
-
-    const { error: createTypesError } = await adminClient
-      .from("biomarker_types")
-      .upsert(rows, { onConflict: "slug" });
-
-    if (createTypesError) {
-      return NextResponse.json(
-        { error: `Failed to create biomarker types: ${createTypesError.message}` },
-        { status: 500 }
-      );
-    }
-
-    const { data: refreshedTypes, error: refreshTypesError } = await supabase
-      .from("biomarker_types")
-      .select("id, slug")
-      .in("slug", slugs);
-
-    if (refreshTypesError) {
-      return NextResponse.json(
-        { error: `Failed to refresh biomarker types: ${refreshTypesError.message}` },
-        { status: 500 }
-      );
-    }
-
-    slugToId = new Map(refreshedTypes?.map((t) => [t.slug, t.id]) ?? []);
+    slugToId = await lookupTypeIds(db, slugs);
   }
 
   // Determine source based on document file_type
-  const docFileType = (extraction.documents as { file_type?: string } | null)?.file_type;
-  const readingSource = docFileType === "text" ? "text_extraction" as const : "pdf_extraction" as const;
+  const readingSource =
+    extraction.document_file_type === "text" ? "text_extraction" : "pdf_extraction";
 
   // Build reading inserts
   const readings = normalizedBiomarkers
@@ -192,23 +175,38 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Insert readings
-  const { error: insertError } = await supabase
-    .from("biomarker_readings")
-    .insert(readings);
-
-  if (insertError) {
+  // Insert readings + mark extraction as confirmed
+  try {
+    const now = nowIso();
+    await db.batch([
+      ...readings.map((reading) =>
+        db
+          .prepare(
+            `INSERT INTO biomarker_readings (id, user_id, biomarker_type_id, value, unit, recorded_at, source, document_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`
+          )
+          .bind(
+            newId(),
+            reading.user_id,
+            reading.biomarker_type_id,
+            reading.value,
+            reading.unit,
+            reading.recorded_at,
+            reading.source,
+            reading.document_id,
+            now
+          )
+      ),
+      db
+        .prepare("UPDATE document_extractions SET status = 'confirmed' WHERE id = ?1")
+        .bind(extractionId),
+    ]);
+  } catch (error) {
     return NextResponse.json(
-      { error: `Failed to save readings: ${insertError.message}` },
+      { error: `Failed to save readings: ${error instanceof Error ? error.message : "unknown error"}` },
       { status: 500 }
     );
   }
-
-  // Mark extraction as confirmed
-  await supabase
-    .from("document_extractions")
-    .update({ status: "confirmed" })
-    .eq("id", extractionId);
 
   return NextResponse.json({
     saved: readings.length,

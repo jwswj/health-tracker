@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { getDb } from "@/lib/db";
 import { getConnectorAdapter } from "@/lib/connectors";
 import { canManageMember } from "@/lib/member-access";
 
@@ -14,10 +15,7 @@ export async function POST(
     return NextResponse.json({ error: "Unsupported connector provider" }, { status: 400 });
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -36,7 +34,8 @@ export async function POST(
     return NextResponse.json({ error: "redirectUri is required" }, { status: 400 });
   }
 
-  const canManage = await canManageMember(supabase, user.id, memberId);
+  const db = await getDb();
+  const canManage = await canManageMember(db, user.id, memberId);
   if (!canManage) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
