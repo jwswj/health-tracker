@@ -43,6 +43,20 @@ Supabase Auth.
 > biomarker types and reference ranges, set the Worker secrets in step 5, and
 > you're done — skip steps 3 and 4.
 
+## Cutover notes (read before starting)
+
+- **Export right before deploying.** Anything written to Supabase after the
+  export in step 3 will not be migrated. For a clean cutover, run steps 3, 4,
+  and 6 back to back.
+- **Sessions do not carry over.** Supabase Auth cookies are ignored by the new
+  stack, so every user must log in once after the deploy. Passwords and Google
+  sign-in keep working (see the auth notes in step 3).
+- **Import is repeatable only into an empty database.** `migration-data.sql`
+  is plain INSERTs; re-running it against already-imported data will fail on
+  primary keys. To retry from scratch, drop and recreate the database
+  (`terraform destroy/apply` or `wrangler d1 delete/create`), re-apply the
+  schema, and import again.
+
 ## 3. Export data from Supabase
 
 ```bash
