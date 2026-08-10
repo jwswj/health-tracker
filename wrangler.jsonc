@@ -27,8 +27,7 @@
     {
       "binding": "DB",
       "database_name": "health-tracker-db",
-      // Replace with the `d1_database_id` output from `terraform apply` in infra/.
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "aec85053-7fde-4bbd-858d-b3460ff5a51f"
     }
   ],
   "r2_buckets": [

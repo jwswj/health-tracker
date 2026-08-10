@@ -60,10 +60,21 @@ CREATE TABLE IF NOT EXISTS profiles (
   background_free_text TEXT,
   background_ai_summary TEXT,
   background_last_parsed_at TEXT,
+  gender_identity TEXT,
   previous_surgeries TEXT,
   current_medications TEXT,
   chronic_conditions TEXT,
   allergies TEXT,
+  has_cervix INTEGER,
+  sexually_active INTEGER,
+  ongoing_sti_risk INTEGER NOT NULL DEFAULT 0,
+  postmenopausal INTEGER NOT NULL DEFAULT 0,
+  prostate_cancer_risk TEXT NOT NULL DEFAULT 'average'
+    CHECK (prostate_cancer_risk IN ('average', 'moderate', 'high')),
+  diabetes_diagnosed INTEGER NOT NULL DEFAULT 0,
+  kidney_risk_factors INTEGER NOT NULL DEFAULT 0,
+  high_risk_lung_cancer INTEGER NOT NULL DEFAULT 0,
+  skin_cancer_high_risk INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -73,6 +84,112 @@ AFTER UPDATE ON profiles
 FOR EACH ROW
 BEGIN
   UPDATE profiles SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE id = NEW.id;
+END;
+
+CREATE TABLE IF NOT EXISTS profile_smoking_history (
+  id TEXT PRIMARY KEY DEFAULT (
+    lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' ||
+    substr(lower(hex(randomblob(2))), 2) || '-' ||
+    substr('89ab', (abs(random()) % 4) + 1, 1) ||
+    substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))
+  ),
+  user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  product_type TEXT NOT NULL
+    CHECK (product_type IN ('cigarettes', 'nicotine_pouches', 'marijuana')),
+  started_on TEXT NOT NULL,
+  ended_on TEXT,
+  is_current INTEGER NOT NULL DEFAULT 0,
+  units_per_day REAL,
+  unit_label TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (ended_on IS NULL OR ended_on >= started_on)
+);
+
+CREATE INDEX IF NOT EXISTS idx_profile_smoking_history_user
+  ON profile_smoking_history(user_id);
+CREATE INDEX IF NOT EXISTS idx_profile_smoking_history_user_product
+  ON profile_smoking_history(user_id, product_type, started_on DESC);
+
+CREATE TRIGGER IF NOT EXISTS profile_smoking_history_updated_at
+AFTER UPDATE ON profile_smoking_history
+FOR EACH ROW
+BEGIN
+  UPDATE profile_smoking_history
+  SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE id = NEW.id;
+END;
+
+CREATE TABLE IF NOT EXISTS profile_substance_use (
+  id TEXT PRIMARY KEY DEFAULT (
+    lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' ||
+    substr(lower(hex(randomblob(2))), 2) || '-' ||
+    substr('89ab', (abs(random()) % 4) + 1, 1) ||
+    substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))
+  ),
+  user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  substance TEXT NOT NULL
+    CHECK (substance IN ('alcohol', 'cocaine', 'mdma', 'ketamine', 'psychedelics', 'peptides')),
+  usage_status TEXT NOT NULL DEFAULT 'current'
+    CHECK (usage_status IN ('never', 'former', 'current', 'occasional')),
+  frequency TEXT,
+  started_on TEXT,
+  ended_on TEXT,
+  is_current INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (ended_on IS NULL OR started_on IS NULL OR ended_on >= started_on)
+);
+
+CREATE INDEX IF NOT EXISTS idx_profile_substance_use_user
+  ON profile_substance_use(user_id);
+CREATE INDEX IF NOT EXISTS idx_profile_substance_use_user_substance
+  ON profile_substance_use(user_id, substance, started_on DESC);
+
+CREATE TRIGGER IF NOT EXISTS profile_substance_use_updated_at
+AFTER UPDATE ON profile_substance_use
+FOR EACH ROW
+BEGIN
+  UPDATE profile_substance_use
+  SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE id = NEW.id;
+END;
+
+CREATE TABLE IF NOT EXISTS screening_records (
+  id TEXT PRIMARY KEY DEFAULT (
+    lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' ||
+    substr(lower(hex(randomblob(2))), 2) || '-' ||
+    substr('89ab', (abs(random()) % 4) + 1, 1) ||
+    substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))
+  ),
+  user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  screening_slug TEXT NOT NULL,
+  screening_name TEXT NOT NULL,
+  completed_at TEXT NOT NULL,
+  outcome TEXT,
+  notes TEXT,
+  result_value REAL,
+  result_unit TEXT,
+  source TEXT NOT NULL DEFAULT 'manual',
+  metadata TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_screening_records_user
+  ON screening_records(user_id);
+CREATE INDEX IF NOT EXISTS idx_screening_records_user_slug_date
+  ON screening_records(user_id, screening_slug, completed_at DESC);
+
+CREATE TRIGGER IF NOT EXISTS screening_records_updated_at
+AFTER UPDATE ON screening_records
+FOR EACH ROW
+BEGIN
+  UPDATE screening_records
+  SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
   WHERE id = NEW.id;
 END;
 
