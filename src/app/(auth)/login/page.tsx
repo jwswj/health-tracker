@@ -3,7 +3,6 @@
 import { Suspense, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
-import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -31,19 +30,21 @@ function LoginForm() {
     setError(null)
     setLoading(true)
 
-    const supabase = createClient()
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
     })
 
-    if (error) {
-      setError(error.message)
+    if (!res.ok) {
+      const json = (await res.json().catch(() => ({}))) as { error?: string }
+      setError(json.error ?? "Sign in failed. Please try again.")
       setLoading(false)
       return
     }
 
     router.push("/biomarkers")
+    router.refresh()
   }
 
   return (
